@@ -2,7 +2,9 @@
 
 This is the README for "Jest Reporter". Used only if you are working with the Jest local in the project.
 
-It is running './node_modules/.bin/jest'
+It runs the Jest installed in your project (`node_modules/jest`), looking for it from the spec folder upwards, so monorepos work too.
+
+From the Testing view (or the editor gutter) every spec file, `describe` and test can be **Run**, **Debugged** or **Run with Coverage**. See the [CHANGELOG](CHANGELOG.md) for what's new.
 
 ![test1](images/test3.png)
 

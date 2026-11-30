@@ -1,6 +1,9 @@
 .vscode/**
 .vscode-test/**
+.claude/**
 test/**
+coverage/**
+dist/**
 src/**/*.ts
 src/**/*.tsx
 src/back/**
@@ -10,5 +13,18 @@ vsc-extension-quickstart.md
 **/jsconfig.json
 **/.eslintrc.json
 **/tsconfig.json
+**/*.map
+*.vsix
+
+# restos de la versión 1 (el punto de entrada es out/back/extension.js)
+extension.js
+process.js
+start.sh
+
+# documentación interna e imágenes que el README no usa
+FUNCIONALIDADES.md
+images/logo-titan-core-normal.png
+images/test2.png
+
 !src/front/**
 !out/**/*.js
