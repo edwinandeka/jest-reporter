@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -6,158 +6,119 @@ import { discoverTests } from './testDiscovery';
 import { getOpenTestFile } from './utils';
 
 /**
- * Obtiene los archivos modificados en el repositorio Git usando git status.
- * Filtra solo archivos TypeScript (.ts) y HTML (.html).
- * @returns Array de rutas absolutas de archivos modificados.
+ * Archivos .ts / .html modificados según `git status`. Un proyecto sin Git
+ * (o sin git instalado) no es un error: simplemente no hay cambios que mirar,
+ * así que se devuelve [] sin mostrar nada al usuario.
+ * @returns Rutas absolutas de los archivos modificados.
  */
-function getGitChangedFiles(): string[] {
+export function getGitChangedFiles(workspacePath?: string): string[] {
+  const root: string | undefined = workspacePath ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!root || !fs.existsSync(path.join(root, '.git'))) {
+    return [];
+  }
+
   try {
-    const workspacePath: string | undefined = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (!workspacePath) {
-      vscode.window.showErrorMessage('No se encontró el directorio del proyecto.');
-      return [];
-    }
-
-    // Verificar si el proyecto contiene un repositorio Git
-    const hasGit: boolean = fs.existsSync(path.join(workspacePath, '.git'));
-    if (!hasGit) {
-      vscode.window.showErrorMessage('El proyecto no es un repositorio Git.');
-      return [];
-    }
-
-    // Ejecutar el comando git status --porcelain para obtener los archivos cambiados
-    const output: string = execSync('git status --porcelain', {
-      cwd: workspacePath,
+    // -z: rutas sin comillas ni escapes, separadas por NUL (soporta espacios)
+    const output: string = execFileSync('git', ['status', '--porcelain', '-z', '--untracked-files=all'], {
+      cwd: root,
       encoding: 'utf8',
     });
-
-    const changedFiles: string[] = output
-      .split('\n')
-      .map((line: string) => line.trim())
-      .filter((line: string) => line) // Filtrar líneas vacías
-      .map((line: string) => line.split(/\s+/).pop() || '') // Extraer la ruta del archivo
-      .filter((file: string) => file.endsWith('.ts') || file.endsWith('.html')); // Filtrar solo archivos TypeScript
-
-    return changedFiles.map((file: string) => path.resolve(workspacePath, file));
+    return parsePorcelainZ(output)
+      .filter((file: string) => file.endsWith('.ts') || file.endsWith('.html'))
+      .map((file: string) => path.resolve(root, file));
   } catch (error) {
-    vscode.window.showErrorMessage(
-      'Error al obtener los archivos modificados: ' + (error as Error).message
-    );
+    console.warn('[jest-reporter] git status falló:', (error as Error).message);
     return [];
   }
 }
 
 /**
- * Limpia todos los items de prueba del controlador.
- * @param controller - El controlador de pruebas.
+ * Salida de `git status --porcelain -z` → rutas. Cada entrada es "XY ruta";
+ * en un renombrado (R/C) la ruta de origen viene en la entrada siguiente y se descarta.
  */
-function clearAllTests(controller: vscode.TestController): void {
-  // Itera sobre todos los elementos y elimínalos
-  for (const [id] of controller.items) {
-    controller.items.delete(id);
+export function parsePorcelainZ(output: string): string[] {
+  const entries: string[] = output.split('\0');
+  const files: string[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry: string = entries[i];
+    if (entry.length < 4) {
+      continue;
+    }
+    const status: string = entry.slice(0, 2);
+    files.push(entry.slice(3));
+    if (status[0] === 'R' || status[0] === 'C') {
+      i++; // ruta de origen
+    }
   }
+  return files;
+}
+
+/** Spec que corresponde a un archivo: él mismo si es spec; si no, el .spec.ts hermano si existe. */
+export function specFor(file: string): string | null {
+  if (file.endsWith('.spec.ts')) {
+    return file;
+  }
+  const spec: string = file.replace(/\.(ts|html)$/, '.spec.ts');
+  return spec !== file && fs.existsSync(spec) ? spec : null;
 }
 
 /**
  * Actualiza un archivo de prueba específico en el explorador.
- * Si el archivo ya existe, lo elimina y lo vuelve a agregar con los cambios.
+ * Si el archivo ya existe, lo reemplaza con los cambios; si ya no existe, lo quita.
  * @param controller - El controlador de pruebas.
  * @param filePath - Ruta del archivo de prueba a actualizar.
  */
-export function updateTestFile(
-  controller: vscode.TestController,
-  filePath: string
-): void {
-  // Normalizar la ruta para Windows/Linux
+export function updateTestFile(controller: vscode.TestController, filePath: string): void {
   const normalizedPath: string = path.normalize(filePath);
 
-  console.log(`🔄 Intentando actualizar: ${normalizedPath}`);
+  // el id puede haberse guardado con otra forma de la ruta (mayúsculas de unidad, barras)
+  const existing: string[] = [];
+  controller.items.forEach((item: vscode.TestItem) => {
+    if (path.normalize(item.id).toLowerCase() === normalizedPath.toLowerCase()) {
+      existing.push(item.id);
+    }
+  });
+  existing.forEach((id: string) => controller.items.delete(id));
 
-  // Buscar el item existente (puede estar con ruta normalizada diferente)
-  let existingItem: vscode.TestItem | undefined = controller.items.get(normalizedPath);
-
-  // Si no se encuentra con la ruta normalizada, buscar manualmente
-  if (!existingItem) {
-    controller.items.forEach((item: vscode.TestItem) => {
-      if (path.normalize(item.id) === normalizedPath || item.id === normalizedPath) {
-        existingItem = item;
-      }
-    });
-  }
-
-  // Si el archivo ya existe en el controlador, eliminarlo
-  if (existingItem) {
-    controller.items.delete(existingItem.id);
-    console.log(`🗑️ Eliminado item anterior: ${existingItem.id}`);
-  }
-
-  // Agregar el archivo actualizado
   if (fs.existsSync(normalizedPath)) {
     discoverTests(controller, normalizedPath);
-    console.log(`✅ Archivo de prueba actualizado: ${normalizedPath}`);
-  } else {
-    console.log(`⚠️ Archivo no encontrado: ${normalizedPath}`);
   }
 }
 
 /**
- * Agrega pruebas al explorador de pruebas de VS Code.
- * Detecta archivos modificados en Git, encuentra sus archivos .spec.ts correspondientes
- * y los agrega al panel de pruebas.
- * @param controller - El controlador de pruebas.
- * @param openFilePath - Ruta del archivo actualmente abierto.
+ * Specs relevantes ahora mismo: los de los archivos modificados en Git, el
+ * del archivo indicado y el spec abierto en el editor. Sin duplicados.
  */
-export function addTestsToTestExplorer(
-  controller: vscode.TestController,
-  openFilePath: string
-): void {
-  // 1) Limpia todas las pruebas existentes
-  clearAllTests(controller);
-
-  // 2) Obtiene los archivos modificados en el repositorio Git
-  const changedFiles: string[] = getGitChangedFiles();
-
-  // 3) si el openFilePath no existe en changedFiles, lo agrega
-  if (openFilePath && !changedFiles.includes(openFilePath)) {
-    changedFiles.push(openFilePath);
+export function collectRelevantSpecs(openFilePath?: string): string[] {
+  const candidates: string[] = getGitChangedFiles();
+  if (openFilePath) {
+    candidates.push(openFilePath);
   }
-
-  const testPaths: Set<string> = new Set<string>(); // Usar un Set para evitar duplicados
-
   const openTestFile: vscode.TextDocument | undefined = getOpenTestFile();
-  // 4) Verificar si hay un archivo de pruebas abierto al inicio no existe en changedFiles, lo agregamos
-  if (openTestFile && !changedFiles.includes(openTestFile.uri.fsPath)) {
-    changedFiles.push(openFilePath);
+  if (openTestFile) {
+    candidates.push(openTestFile.uri.fsPath);
   }
 
-  // 5) Iterar sobre los archivos modificados agregar los test items
-  for (const file of changedFiles) {
-    if (file.endsWith('.spec.ts')) {
-      // Si es un archivo .spec.ts, agrégalo al Set si no está duplicado
-      if (!testPaths.has(file)) {
-        testPaths.add(file);
-      }
-    } else if (file.endsWith('.ts') && !file.endsWith('.spec.ts')) {
-      // Buscar el archivo .spec.ts correspondiente
-      const specFile: string = file.replace(/\.ts$/, '.spec.ts');
-      if (fs.existsSync(specFile) && !testPaths.has(specFile)) {
-        testPaths.add(specFile);
-      }
-    } else if (file.endsWith('.html')) {
-      // Buscar el archivo .spec.ts correspondiente
-      const specFile: string = file.replace(/\.html$/, '.spec.ts');
-      if (fs.existsSync(specFile) && !testPaths.has(specFile)) {
-        testPaths.add(specFile);
-      }
+  const specs: Map<string, string> = new Map();
+  for (const file of candidates) {
+    const spec: string | null = specFor(file);
+    if (spec) {
+      specs.set(path.normalize(spec).toLowerCase(), path.normalize(spec));
     }
   }
+  return Array.from(specs.values());
+}
 
-  // 6) Agregar los elementos al controlador de pruebas
-  if (testPaths.size > 0) {
-    for (const testPath of testPaths) {
-      discoverTests(controller, testPath);
-    }
-  } else {
-    vscode.window.showInformationMessage('No se encontraron archivos de prueba asociados.');
-  }
+/**
+ * Deja en el panel Testing solo los specs relevantes (ver collectRelevantSpecs).
+ * @param controller - El controlador de pruebas.
+ * @param openFilePath - Archivo sobre el que se actuó (se incluye siempre su spec).
+ * @returns Los specs añadidos.
+ */
+export function addTestsToTestExplorer(controller: vscode.TestController, openFilePath?: string): string[] {
+  const specs: string[] = collectRelevantSpecs(openFilePath);
+
+  controller.items.replace([]);
+  specs.forEach((spec: string) => discoverTests(controller, spec));
+  return specs;
 }

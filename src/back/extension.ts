@@ -1,32 +1,22 @@
 import * as vscode from 'vscode';
-import { registerRunJestTestCommand, registerFileSaveListener } from './commands';
+import { registerRunJestTestCommand, registerRunTestsInFolderCommand, registerFileSaveListener, registerSpecWatcher } from './commands';
 import state from './state';
-import { addTestsToTestExplorer } from './gitFileWatcher';
+import { collectRelevantSpecs } from './gitFileWatcher';
+import { discoverTests } from './testDiscovery';
 import { TestRunner } from './testRunner';
 
-// Obtener la versión desde el package.json
-const packageJson = require('../../package.json');
-const version: string = packageJson.version;
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const version: string = require('../../package.json').version;
+
+/** Cuántos specs se cargan al abrir si no hay cambios en Git que los elijan. */
+const INITIAL_SPECS: number = 10;
 
 /**
  * Busca archivos .spec.ts en el workspace.
  * @returns Promise con array de archivos encontrados.
  */
-async function findSpecFiles(): Promise<vscode.Uri[]> {
-  // Buscar archivos .spec.ts en todo el workspace
-  const specFiles: vscode.Uri[] = await vscode.workspace.findFiles(
-    '**/*.spec.ts',
-    '**/node_modules/**',
-    100 // Limitar a 100 archivos
-  );
-  return specFiles;
-}
-
-/**
- * Abre el panel de pruebas de VS Code.
- */
-async function openTestingPanel(): Promise<void> {
-  await vscode.commands.executeCommand('workbench.view.extension.test');
+async function findSpecFiles(limit: number): Promise<vscode.Uri[]> {
+  return vscode.workspace.findFiles('**/*.spec.ts', '**/node_modules/**', limit);
 }
 
 /**
@@ -35,8 +25,6 @@ async function openTestingPanel(): Promise<void> {
  * @param context - El contexto de activación de la extensión.
  */
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  console.log('Jest Test Explorer Activado');
-
   if (!state.getController()) {
     const controllerInstance: vscode.TestController = vscode.tests.createTestController(
       'jestTestController',
@@ -47,40 +35,31 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
 
   const controller: vscode.TestController | null = state.getController();
-  if (controller) {
-    // Crear una instancia global de TestRunner y registrar el RunProfile UNA SOLA VEZ
-    const testRunner: TestRunner = new TestRunner(controller, context);
-    testRunner.registerRunProfile();
-    state.setTestRunner(testRunner);
+  if (!controller) {
+    return;
+  }
 
-    // Registrar comandos
-    registerRunJestTestCommand(context, controller);
-    registerFileSaveListener(context, controller);
+  // Una sola instancia de TestRunner y un solo RunProfile
+  const testRunner: TestRunner = new TestRunner(controller, context);
+  testRunner.registerRunProfile();
+  state.setTestRunner(testRunner);
 
-    // Buscar archivos .spec.ts en el proyecto
-    const specFiles: vscode.Uri[] = await findSpecFiles();
+  registerRunJestTestCommand(context, controller);
+  registerRunTestsInFolderCommand(context);
+  registerFileSaveListener(context, controller);
+  registerSpecWatcher(context, controller);
 
-    if (specFiles.length > 0) {
-      console.log(`🔍 Encontrados ${specFiles.length} archivos de prueba`);
+  // Specs iniciales: los que tocan los cambios de Git; si no hay, los primeros del proyecto
+  let specs: string[] = collectRelevantSpecs();
+  if (specs.length === 0) {
+    specs = (await findSpecFiles(INITIAL_SPECS)).map((uri: vscode.Uri) => uri.fsPath);
+  }
+  specs.forEach((spec: string) => discoverTests(controller, spec));
 
-      // Verificar la configuración del usuario
-      const config: vscode.WorkspaceConfiguration = vscode.workspace.getConfiguration('jestTestExplorer');
-      const autoOpen: boolean = config.get<boolean>('autoOpen', true);
-
-      if (autoOpen) {
-        // Agregar los archivos de prueba al explorador
-        for (const specFile of specFiles.slice(0, 10)) {
-          // Limitar a 10 primeros
-          addTestsToTestExplorer(controller, specFile.fsPath);
-        }
-
-        // Abrir el panel de pruebas automáticamente
-        await openTestingPanel();
-        console.log('✅ Panel de pruebas abierto automáticamente');
-      }
-    } else {
-      console.log('ℹ️ No se encontraron archivos .spec.ts en el proyecto');
-    }
+  // autoOpen solo decide si se abre el panel Testing, como dice su descripción
+  const autoOpen: boolean = vscode.workspace.getConfiguration('jestTestExplorer').get<boolean>('autoOpen', true);
+  if (autoOpen && specs.length > 0) {
+    await vscode.commands.executeCommand('workbench.view.extension.test');
   }
 }
 
@@ -88,6 +67,5 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
  * Desactiva la extensión y limpia los recursos.
  */
 export function deactivate(): void {
-  console.log('Jest Test Explorer Desactivado');
   state.clear();
 }

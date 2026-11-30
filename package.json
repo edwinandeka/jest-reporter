@@ -74,7 +74,7 @@
     "watch": "tsc -watch -p ./",
     "lint": "eslint src --ext ts",
     "pretest": "npm run compile && npm run lint",
-    "test": "jest"
+    "test": "jest -c test/unit/jest.config.js"
   },
   "devDependencies": {
     "@types/jest": "^29.0.0",

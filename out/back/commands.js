@@ -37,55 +37,58 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerRunJestTestCommand = registerRunJestTestCommand;
+exports.registerRunTestsInFolderCommand = registerRunTestsInFolderCommand;
 exports.registerFileSaveListener = registerFileSaveListener;
+exports.registerSpecWatcher = registerSpecWatcher;
 const vscode = __importStar(require("vscode"));
+const fs = __importStar(require("fs"));
+const path = __importStar(require("path"));
 const gitFileWatcher_1 = require("./gitFileWatcher");
 const state_1 = __importDefault(require("./state"));
-const fs = __importStar(require("fs"));
 /**
- * Registra el comando para ejecutar pruebas de Jest en un archivo seleccionado.
- * El comando valida que el archivo sea .spec.ts, agrega las pruebas al explorador
- * y ejecuta las pruebas usando el TestRunner global.
- * @param context - El contexto de la extensión.
- * @param controllerInstance - El controlador de pruebas de VS Code.
+ * "Run Test File": desde la barra del editor, el menú contextual o la paleta
+ * (ahí no llega uri: se usa el editor activo). Acepta el spec o el archivo
+ * que prueba (app.ts → app.spec.ts).
  */
-function registerRunJestTestCommand(context, controllerInstance) {
-    const disposable = vscode.commands.registerCommand('extension.runJestTest', (fileUri) => {
-        if (!fileUri || !fileUri.fsPath.endsWith('.spec.ts')) {
-            vscode.window.showErrorMessage('Selecciona un archivo .spec.ts para ejecutar las pruebas.');
+function registerRunJestTestCommand(context, controller) {
+    context.subscriptions.push(vscode.commands.registerCommand('extension.runJestTest', (fileUri) => {
+        const target = fileUri?.fsPath ?? vscode.window.activeTextEditor?.document.uri.fsPath;
+        const spec = target ? (0, gitFileWatcher_1.specFor)(target) : null;
+        if (!spec) {
+            void vscode.window.showErrorMessage('Jest Reporter: open or select a .spec.ts file to run its tests.');
             return;
         }
-        // Agregar las pruebas al panel de pruebas
-        (0, gitFileWatcher_1.addTestsToTestExplorer)(controllerInstance, fileUri.fsPath);
-        // Usar la instancia global de TestRunner
-        const testRunner = state_1.default.getTestRunner();
-        if (testRunner) {
-            testRunner.runTests(fileUri.fsPath);
+        (0, gitFileWatcher_1.addTestsToTestExplorer)(controller, spec);
+        void state_1.default.getTestRunner()?.runTests([spec]);
+    }));
+}
+/** "Run All Tests in Folder": Jest con la carpeta como patrón de ruta. */
+function registerRunTestsInFolderCommand(context) {
+    context.subscriptions.push(vscode.commands.registerCommand('extension.runTestsInFolder', (folderUri) => {
+        const folder = folderUri?.fsPath;
+        if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
+            void vscode.window.showErrorMessage('Jest Reporter: select a folder in the Explorer to run its tests.');
+            return;
         }
-    });
-    context.subscriptions.push(disposable);
+        void state_1.default.getTestRunner()?.runTests([folder]);
+    }));
 }
 /**
- * Registra un listener que detecta cuando se guarda un archivo TypeScript o HTML.
- * Automáticamente descubre y agrega pruebas relacionadas al Panel de Pruebas.
- * @param context - El contexto de la extensión.
- * @param controllerInstance - El controlador de pruebas de VS Code.
+ * Al guardar un spec se refresca su árbol; al guardar un .ts / .html se
+ * refresca el spec que le corresponde, si existe.
  */
-function registerFileSaveListener(context, controllerInstance) {
-    const disposable = vscode.workspace.onDidSaveTextDocument((document) => {
-        const filePath = document.uri.fsPath;
-        if (filePath.endsWith('.spec.ts')) {
-            // Si es un archivo .spec.ts, actualizar solo ese archivo
-            (0, gitFileWatcher_1.updateTestFile)(controllerInstance, filePath);
+function registerFileSaveListener(context, controller) {
+    context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((document) => {
+        const spec = (0, gitFileWatcher_1.specFor)(document.uri.fsPath);
+        if (spec) {
+            (0, gitFileWatcher_1.updateTestFile)(controller, spec);
         }
-        else if (filePath.endsWith('.ts') || filePath.endsWith('.html')) {
-            // Si es un archivo .ts o .html, buscar el .spec.ts correspondiente
-            const specFile = filePath.replace(/\.(ts|html)$/, '.spec.ts');
-            if (fs.existsSync(specFile)) {
-                (0, gitFileWatcher_1.updateTestFile)(controllerInstance, specFile);
-            }
-        }
-    });
-    context.subscriptions.push(disposable);
+    }));
+}
+/** Un spec borrado o renombrado desaparece del panel en vez de quedar huérfano. */
+function registerSpecWatcher(context, controller) {
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.spec.ts', true, true, false);
+    watcher.onDidDelete((uri) => (0, gitFileWatcher_1.updateTestFile)(controller, path.normalize(uri.fsPath)));
+    context.subscriptions.push(watcher);
 }
 //# sourceMappingURL=commands.js.map

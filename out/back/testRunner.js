@@ -39,12 +39,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TestRunner = void 0;
 const vscode = __importStar(require("vscode"));
 const path = __importStar(require("path"));
-const os = __importStar(require("os"));
 const child_process_1 = require("child_process");
 const fs = __importStar(require("fs"));
 const state_1 = __importDefault(require("./state"));
 const backend_1 = require("./backend");
 const titanWebview_1 = require("./titan/titanWebview");
+const testDiscovery_1 = require("./testDiscovery");
+const jestResults_1 = require("./jestResults");
 /**
  * Clase que maneja la ejecución de pruebas Jest en VS Code.
  * Se encarga de ejecutar Jest, procesar los resultados y actualizar la UI.
@@ -58,12 +59,11 @@ class TestRunner {
     constructor(controller, context) {
         this.panel = null;
         this.viewState = { status: 'idle' };
-        this.lastTestPath = '';
-        this.lastTestTitle = undefined;
+        /** Última ejecución, para "Run Again" */
+        this.lastRun = null;
         this.currentJestProcess = null;
         this.controller = controller;
         this.context = context;
-        this._fileUri = vscode.Uri.file('');
     }
     /**
      * Registra el RunProfile para ejecutar pruebas desde el Testing Panel.
@@ -87,10 +87,10 @@ class TestRunner {
         // Rutas que la vista llama con WebService.emit(ruta, datos)
         panel.on('jest/state', () => ({ StatusResult: 'OK', state: this.viewState }));
         panel.on('jest/run-again', () => {
-            if (!this.lastTestPath) {
+            if (!this.lastRun) {
                 return { StatusResult: 'FAILURE', ErrorMessage: 'There is no previous run to repeat' };
             }
-            void this.runTests(this.lastTestPath, this.lastTestTitle);
+            void this.runTests(this.lastRun.targets, this.lastRun.fullName, this.lastRun.isDescribe);
             return undefined;
         });
         panel.on('jest/stop', () => {
@@ -110,7 +110,7 @@ class TestRunner {
             if (!this.viewState.cmd) {
                 return { StatusResult: 'FAILURE', ErrorMessage: 'There is no command to run' };
             }
-            this.runCommandInTerminal(this.viewState.cmd);
+            this.runCommandInTerminal(this.viewState.cmd, this.lastCwd);
             return undefined;
         });
         panel.onDidDispose(() => {
@@ -128,15 +128,11 @@ class TestRunner {
         const { filename, filePath, title, cmd } = this.viewState;
         this.setViewState({ status: 'error', filename, filePath, title, cmd, message });
     }
-    /** Comando equivalente para la terminal (el mismo que ve el usuario en el pie). */
-    buildCommand(filePath, title) {
-        let cmd = `./node_modules/.bin/jest "${filePath}"`;
-        if (title) {
-            cmd += ` -t "${title}"`;
-        }
-        return cmd;
-    }
     openFile(filePath, line) {
+        // Jest escribe rutas relativas a la carpeta donde corrió (en un monorepo, el paquete)
+        if (!path.isAbsolute(filePath) && this.lastCwd && fs.existsSync(path.join(this.lastCwd, filePath))) {
+            filePath = path.join(this.lastCwd, filePath);
+        }
         const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         if (workspacePath) {
             (0, backend_1.openFileAtPathAndLine)(filePath, line, workspacePath);
@@ -149,7 +145,7 @@ class TestRunner {
     openCurrentFile(source) {
         const specPath = this.viewState.filePath;
         if (!specPath) {
-            return { StatusResult: 'FAILURE', ErrorMessage: 'No test file selected' };
+            return { StatusResult: 'FAILURE', ErrorMessage: 'Open File and Open Test work when a single spec file was run' };
         }
         const target = source ? specPath.replace(/\.spec\.ts$/, '.ts') : specPath;
         if (source && !fs.existsSync(target)) {
@@ -159,316 +155,219 @@ class TestRunner {
         return { StatusResult: 'OK' };
     }
     /**
-     * Procesa una solicitud de ejecución de pruebas desde el panel de VS Code.
+     * Procesa una solicitud del panel Testing: ▶ en el árbol, en el margen del
+     * editor o "Run All" (sin include: todos los archivos cargados).
      * @param request - La solicitud de ejecución.
-     * @param _token - Token de cancelación (no utilizado actualmente).
+     * @param token - Cancelación: el ■ del panel Testing detiene Jest.
      */
-    runTestsRequest(request, _token) {
-        if (!request.include || request.include.length === 0) {
+    runTestsRequest(request, token) {
+        const include = request.include ? [...request.include] : this.topLevelItems();
+        if (include.length === 0) {
             return;
         }
-        const id = request.include[0].id;
-        if (id.includes('##')) {
-            const [file, title] = id.split('##');
-            this.runTests(file, title);
+        token.onCancellationRequested(() => this.stopCurrentTests());
+        // un único describe/test: su archivo filtrado con -t; si no, los archivos completos
+        if (include.length === 1 && include[0].id.includes('##')) {
+            const [file, fullName] = (0, testDiscovery_1.splitTestItemId)(include[0].id);
+            void this.runTests([file], fullName, testDiscovery_1.describeItemIds.has(include[0].id));
+            return;
         }
-        else if (request.include[0].uri) {
-            this.runTests(request.include[0].uri.fsPath);
-        }
+        const files = Array.from(new Set(include.map((item) => (0, testDiscovery_1.splitTestItemId)(item.id)[0])));
+        void this.runTests(files);
+    }
+    topLevelItems() {
+        const items = [];
+        this.controller.items.forEach((item) => items.push(item));
+        return items;
     }
     /**
-     * Ejecuta las pruebas Jest para un archivo específico.
-     * @param fsPath - Ruta del archivo de prueba.
-     * @param title - Título específico de prueba a ejecutar (opcional).
+     * Ejecuta Jest sobre specs o carpetas.
+     * @param targets - Archivos .spec.ts y/o carpetas.
+     * @param fullName - Nombre completo de un describe o test para filtrar con -t (opcional).
+     * @param isDescribe - true si fullName es un describe (abarca a sus hijos).
      */
-    async runTests(fsPath, title) {
-        // Guardar los parámetros de la última ejecución para poder re-ejecutar
-        this.lastTestPath = fsPath;
-        this.lastTestTitle = title;
-        this.controller.items.forEach((item) => console.log(item.id));
-        console.log('🚀 Ejecutando pruebas:', fsPath, title);
-        // Obtener el testitem desde el controller
-        const testItem = this.controller.items.get(fsPath);
-        if (!testItem) {
-            console.error('No se encontró el test item para:', fsPath);
+    async runTests(targets, fullName, isDescribe = false) {
+        targets = targets.map((target) => (0, testDiscovery_1.specKey)(target));
+        if (targets.length === 0) {
             return;
         }
-        const request = new vscode.TestRunRequest([testItem]);
-        // 1) Dar foco al Panel de Pruebas antes de iniciar la ejecución
+        this.lastRun = { targets, fullName, isDescribe };
+        const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        const isFolder = (target) => fs.existsSync(target) && fs.statSync(target).isDirectory();
+        // Items del panel Testing que abarca esta ejecución (se descubren si hacía falta)
+        const specFiles = targets.flatMap((target) => (isFolder(target) ? (0, testDiscovery_1.findSpecFilesIn)(target) : [target]));
+        const fileItems = specFiles
+            .filter((spec) => fs.existsSync(spec))
+            .map((spec) => this.controller.items.get((0, testDiscovery_1.specKey)(spec)) ?? (0, testDiscovery_1.discoverTests)(this.controller, spec));
+        const scoped = fullName && fileItems[0]
+            ? findChild(fileItems[0], (0, testDiscovery_1.testItemId)(fileItems[0].id, fullName))
+            : undefined;
+        const scopeItems = scoped ? [scoped] : fileItems;
         await vscode.commands.executeCommand('workbench.view.extension.test');
-        // 2) Ejecutar las pruebas de Jest
-        const run = this.controller.createTestRun(request);
-        const testItems = request.include || [];
-        let testFiles = testItems.map((test) => test.uri?.fsPath).filter(Boolean);
-        // 3) Asegurar que las rutas sean compatibles en Windows/Linux
-        testFiles = testFiles.map((filePath) => filePath.replace(/\\/g, '/'));
-        testItems.forEach((test) => {
-            run.started(test);
-            // Si tiene children es un describe también
-            if (test.children.size > 0) {
-                test.children.forEach((child) => {
-                    run.started(child);
-                    // Si tiene children es un it
-                    if (child.children.size > 0) {
-                        child.children.forEach((it) => {
-                            run.started(it);
-                        });
-                    }
-                });
-            }
-        });
-        // 4) Obtener el nombre del archivo de prueba o si son varios del directorio
-        const filename = testFiles.length > 1 ? 'Some files' : path.basename(testFiles[0]);
-        // Abrir el WebView si no está abierto
+        const run = this.controller.createTestRun(new vscode.TestRunRequest(scopeItems));
+        scopeItems.forEach((item) => markStarted(run, item));
+        // Panel de resultados
+        const single = targets.length === 1;
+        const label = single ? path.basename(targets[0]) : `${targets.length} targets`;
         if (this.panel === null) {
-            this.openWebview(filename);
+            this.openWebview(label);
         }
         else {
-            this.panel.title = `Jest-R ${filename}`;
+            this.panel.title = `Jest-R ${label}`;
         }
+        const jest = workspaceRoot ? (0, jestResults_1.findJest)(targets[0], workspaceRoot) : null;
+        const jestArgs = ['--json', '--verbose', '--testLocationInResults', ...targets.map(toJestPath)];
+        if (fullName) {
+            jestArgs.push('-t', (0, jestResults_1.testNamePattern)(fullName, isDescribe));
+        }
+        const cmdTargets = targets.map((target) => toJestPath(path.relative(jest?.root ?? workspaceRoot ?? '', target) || '.'));
+        const cmd = ['npx jest', ...cmdTargets.map(jestResults_1.quoteArg), ...(fullName ? ['-t', (0, jestResults_1.quoteArg)((0, jestResults_1.testNamePattern)(fullName, isDescribe))] : [])].join(' ');
+        this.lastCwd = jest?.root ?? workspaceRoot;
         this.setViewState({
             status: 'loading',
-            filename,
-            filePath: testFiles[0],
-            title,
-            cmd: this.buildCommand(testFiles[0], title),
+            filename: label,
+            // Open File / Open Test solo tienen sentido con un único spec
+            filePath: single && targets[0].endsWith('.spec.ts') ? targets[0] : undefined,
+            title: fullName,
+            cmd,
         });
-        const jestPath = this.getJestPath();
-        if (!jestPath) {
-            run.appendOutput('⚠️ Jest no está instalado.\n');
-            vscode.window.showErrorMessage('❌ Jest no encontrado. Ejecuta "npm install".');
+        if (!jest) {
+            run.appendOutput('Jest is not installed.\r\n');
+            void vscode.window.showErrorMessage('Jest Reporter: Jest was not found in node_modules. Run "npm install" in the project.');
+            scopeItems.forEach((item) => run.errored(item, new vscode.TestMessage('Jest was not found in node_modules.')));
             run.end();
-            this.showError('Jest no instalado.');
+            this.showError('Jest was not found in node_modules.\nRun "npm install" in the project and try again.');
             return;
         }
-        const args = [
-            '--json',
-            '--verbose', // Muestra más detalles de cada test
-            '--testLocationInResults' // Incluye la ubicación de cada test
-        ];
-        if (testFiles.length > 0) {
-            args.push(...testFiles);
-        }
-        if (title) {
-            // Ejecuta un solo `it(...)`
-            args.push('-t', `"${title}"`);
-        }
-        console.log(`Ejecutando Jest: ${jestPath} ${args.join(' ')}`);
-        const jestProcess = (0, child_process_1.spawn)(jestPath, args, {
-            cwd: vscode.workspace.workspaceFolders?.[0].uri.fsPath,
-            shell: true,
-        });
-        // Guardar referencia del proceso actual
+        /* Sin shell: node + jest.js recibe los argumentos tal cual (un título
+           con comillas o paréntesis no rompe nada) y Stop mata a Jest, no a una
+           shell intermedia. El .bin con shell queda solo de respaldo. */
+        const jestProcess = jest.script
+            ? (0, child_process_1.spawn)('node', [jest.script, ...jestArgs], { cwd: jest.root, shell: false })
+            : (0, child_process_1.spawn)(jest.bin, jestArgs.map(jestResults_1.quoteArg), { cwd: jest.root, shell: true });
         this.currentJestProcess = jestProcess;
         let output = '';
         let outputError = '';
         jestProcess.stdout?.on('data', (data) => {
             output += data.toString();
-            console.log('📜 Jest Output:', data.toString());
         });
         jestProcess.stderr?.on('data', (data) => {
             outputError += data.toString();
-            console.error('⚠️ Jest Error:', data.toString());
+            run.appendOutput(data.toString().replace(/\r?\n/g, '\r\n'));
         });
-        jestProcess.on('close', (code) => {
+        jestProcess.on('close', () => {
             // Detenido por el usuario o reemplazado por otra ejecución: su salida
             // ya no es la que la UI está mostrando, no debe pisarla.
             if (this.currentJestProcess !== jestProcess) {
                 run.end();
                 return;
             }
-            // Limpiar referencia del proceso
             this.currentJestProcess = null;
-            // Abrir el WebView si no está abierto
             if (this.panel === null) {
-                this.openWebview(filename);
+                this.openWebview(label);
             }
-            if (code !== 0) {
-                run.appendOutput('❌ Error al ejecutar Jest:\n' + outputError + '\n');
-                testItems.forEach((test) => run.failed(test, new vscode.TestMessage('Error:\n' + outputError), Date.now()));
-                this.processJestResults(run, testFiles[0], output, outputError);
-            }
-            else {
-                this.processJestResults(run, testFiles[0], output, outputError);
+            // Que los tests fallen (exit 1) es normal: el error real es no tener resultados
+            // solo se actualizan los tests que entraron en esta ejecución: con -t, Jest
+            // reporta los filtrados como "pending" y no deben quedar como omitidos
+            const inScope = new Map();
+            scopeItems.forEach((item) => collectItems(item, inScope));
+            if (!this.processJestResults(run, output, outputError, new Set(inScope.keys()))) {
+                const reason = (0, jestResults_1.stripAnsi)(outputError).trim() || 'Jest did not return results.';
+                scopeItems.forEach((item) => run.errored(item, new vscode.TestMessage(reason)));
             }
             run.end();
         });
         jestProcess.on('error', (error) => {
-            run.appendOutput('❌ Error al iniciar Jest:\n' + error.message + '\n');
-            vscode.window.showErrorMessage(`❌ Error al ejecutar Jest: ${error.message}`);
-            testItems.forEach((test) => run.failed(test, new vscode.TestMessage('Error:\n' + error.message), Date.now()));
-            this.showError(`Error:\n${error.message}`);
+            if (this.currentJestProcess !== jestProcess) {
+                return;
+            }
+            this.currentJestProcess = null;
+            void vscode.window.showErrorMessage(`Jest Reporter: could not start Jest: ${error.message}`);
+            scopeItems.forEach((item) => run.errored(item, new vscode.TestMessage(error.message)));
+            this.showError(`Could not start Jest:\n${error.message}`);
             run.end();
         });
     }
     /**
-     * Obtiene la ruta del ejecutable de Jest según el sistema operativo.
-     * @returns Ruta al ejecutable de Jest o null si no existe.
+     * Lee el JSON de Jest, lo manda a la vista y marca cada test en el panel Testing.
+     * @returns false si no hubo resultados que leer (la vista ya muestra el error).
      */
-    getJestPath() {
-        const workspaceFolders = vscode.workspace.workspaceFolders;
-        if (!workspaceFolders || workspaceFolders.length === 0) {
-            vscode.window.showErrorMessage('No workspace opened!');
-            return null;
-        }
-        const workspacePath = workspaceFolders[0].uri.fsPath;
-        // Determinar la ruta de Jest según el sistema operativo
-        const jestPath = os.platform() === 'win32'
-            ? path.join(workspacePath, 'node_modules', '.bin', 'jest.cmd')
-            : path.join(workspacePath, 'node_modules', '.bin', 'jest');
-        if (fs.existsSync(jestPath)) {
-            return jestPath;
-        }
-        return null;
-    }
-    /**
-     * Procesa los resultados JSON de Jest y actualiza el estado de las pruebas.
-     * @param run - La instancia de ejecución de pruebas.
-     * @param _fsPath - Ruta del archivo de prueba (no utilizado actualmente).
-     * @param output - Salida estándar de Jest.
-     * @param outputError - Salida de error de Jest.
-     */
-    processJestResults(run, _fsPath, output, outputError) {
-        try {
-            const index = output.indexOf('{');
-            if (index === -1) {
-                const errorMsg = `No se pudo procesar la salida de Jest.
-Salida recibida: ${output.substring(0, 200)}...
-Error: ${outputError}`;
-                console.error(errorMsg);
-                this.showError(errorMsg);
-                throw new Error('No se encontró un objeto JSON válido en la salida de Jest.');
-            }
-            const jsonString = output.substring(index).trim();
-            let results;
+    processJestResults(run, output, outputError, inScope) {
+        const index = output.indexOf('{');
+        let results = null;
+        if (index >= 0) {
             try {
-                results = JSON.parse(jsonString);
+                results = JSON.parse(output.substring(index).trim());
             }
-            catch (parseError) {
-                const errorMsg = `Error al parsear JSON de Jest: ${parseError.message}
-Contenido recibido: ${jsonString.substring(0, 200)}...`;
-                console.error(errorMsg);
-                this.showError(errorMsg);
-                throw parseError;
+            catch {
+                results = null;
             }
-            if (!results.testResults || !Array.isArray(results.testResults)) {
-                const errorMsg = 'La respuesta de Jest no tiene el formato esperado (falta testResults)';
-                console.error(errorMsg, results);
-                this.showError(errorMsg);
-                throw new Error(errorMsg);
-            }
-            // Normalizar la ruta con forward slashes para Jest (funciona en todos los OS)
-            const relativePath = results.testResults[0].name.replace(/\\/g, '/');
-            results.relativePath = relativePath;
-            // Combinar stderr con los mensajes de error de cada test para mostrar el stack trace completo
-            // Jest pone información valiosa en stderr que no está en el JSON
-            results.outputError = outputError;
-            // Guardar el output completo (incluye console.log y otros mensajes)
-            results.fullOutput = output;
-            // Mejorar los mensajes de error eliminando duplicados y organizando la información
-            if (results.testResults) {
-                results.testResults.forEach((testResult) => {
-                    if (testResult.status === 'failed' && testResult.assertionResults) {
-                        testResult.assertionResults.forEach((assertion) => {
-                            if (assertion.status === 'failed' && assertion.failureMessages && assertion.failureMessages.length > 0) {
-                                // Combinar todos los mensajes y dividir por líneas
-                                const allMessages = assertion.failureMessages.join('\n');
-                                const lines = allMessages.split('\n');
-                                // Filtrar líneas duplicadas manteniendo el orden
-                                const seenLines = new Set();
-                                const uniqueLines = [];
-                                for (const line of lines) {
-                                    const trimmedLine = line.trim();
-                                    // Ignorar líneas vacías y duplicados
-                                    if (trimmedLine && !seenLines.has(trimmedLine)) {
-                                        seenLines.add(trimmedLine);
-                                        uniqueLines.push(line);
-                                    }
-                                }
-                                // Reorganizar: primero el mensaje de error principal, luego el stack trace
-                                const errorMessage = [];
-                                const stackTrace = [];
-                                let inStackTrace = false;
-                                for (const line of uniqueLines) {
-                                    // Detectar inicio del stack trace
-                                    if (line.trim().startsWith('at ') || inStackTrace) {
-                                        inStackTrace = true;
-                                        stackTrace.push(line);
-                                    }
-                                    else {
-                                        errorMessage.push(line);
-                                    }
-                                }
-                                // Reconstruir el mensaje: error principal + stack trace organizado
-                                assertion.failureMessages = [
-                                    errorMessage.join('\n'),
-                                    stackTrace.length > 0 ? '\n' + stackTrace.join('\n') : ''
-                                ].filter(Boolean);
-                            }
-                        });
-                    }
-                });
-            }
-            // ✅ Enviar los resultados al WebView (fullOutput es el JSON crudo: la vista no lo usa)
-            this.setViewState({
-                ...this.viewState,
-                status: 'results',
-                results: { ...results, fullOutput: undefined },
-            });
-            state_1.default.setTestResults(results);
-            results.testResults.forEach((testFileResult) => {
-                const fileUri = vscode.Uri.file(testFileResult.name);
-                // Procesar cada test result del archivo
-                const parentTestItem = this.controller.items.get(fileUri.fsPath);
-                if (parentTestItem) {
-                    console.log(`Procesando pruebas del archivo: ${testFileResult.name}`);
-                    this.markChildTests(run, parentTestItem, testFileResult.assertionResults);
-                }
-                else {
-                    console.log(`⚠️ Archivo de prueba no encontrado en TestItems: ${testFileResult.name}`);
-                }
-            });
-            run.end();
         }
-        catch (error) {
-            vscode.window.showErrorMessage(`Error al procesar los resultados de Jest: ${error.message}`);
+        if (!results || !Array.isArray(results.testResults)) {
+            const detail = (0, jestResults_1.stripAnsi)(outputError).trim() || (0, jestResults_1.stripAnsi)(output).trim() || 'Jest produced no output.';
+            this.showError(`Jest did not return results.\n\n${detail}`);
+            return false;
         }
-    }
-    /**
-     * Marca el estado de las pruebas hijas según los resultados de Jest.
-     * @param run - La instancia de ejecución de pruebas.
-     * @param testItem - El item de prueba padre.
-     * @param results - Array de resultados de aserciones de Jest.
-     */
-    markChildTests(run, testItem, results) {
-        // Iterar sobre los hijos del TestItem
-        testItem.children.forEach((child) => {
-            child.children.forEach((childTest) => {
-                const result = results.find((r) => r.title === childTest.label);
-                if (result) {
-                    switch (result.status) {
-                        case 'passed':
-                            run.passed(childTest, result.duration || 0);
-                            console.log(`✅ Marcado como pasado: ${child.label}`);
-                            break;
-                        case 'failed':
-                            {
-                                const message = new vscode.TestMessage(result.failureMessages.join('\n'));
-                                run.failed(childTest, message, result.duration || 0);
-                                console.log(`❌ Marcado como fallido: ${child.label}`);
-                            }
-                            break;
-                        case 'skipped':
-                            run.skipped(childTest);
-                            console.log(`⏭️ Marcado como omitido: ${child.label}`);
-                            break;
-                    }
-                }
-                else {
-                    console.log(`⚠️ Resultado no encontrado para: ${child.label}`);
-                }
+        results.outputError = outputError;
+        results.testResults.forEach((file) => {
+            (file.assertionResults || []).forEach((assertion) => {
+                assertion.failureMessages = (0, jestResults_1.dedupeMessages)(assertion.failureMessages);
             });
         });
+        this.setViewState({ ...this.viewState, status: 'results', results });
+        state_1.default.setTestResults(results);
+        this.markResults(run, results, inScope);
+        return true;
+    }
+    /** Cruza cada resultado de Jest con su TestItem por nombre completo (anidados incluidos). */
+    markResults(run, results, inScope) {
+        for (const file of results.testResults) {
+            const key = (0, testDiscovery_1.specKey)(file.name);
+            const fileItem = this.controller.items.get(key) ?? (fs.existsSync(key) ? (0, testDiscovery_1.discoverTests)(this.controller, key) : undefined);
+            if (!fileItem) {
+                continue;
+            }
+            // suite que no llegó a correr (import roto, error de sintaxis…)
+            if (!file.assertionResults?.length && file.status === 'failed') {
+                run.errored(fileItem, new vscode.TestMessage((0, jestResults_1.stripAnsi)(file.message || 'Test suite failed to run')));
+                continue;
+            }
+            const byId = new Map();
+            collectItems(fileItem, byId);
+            for (const assertion of file.assertionResults || []) {
+                const item = byId.get((0, testDiscovery_1.testItemId)(fileItem.id, (0, jestResults_1.fullNameOf)(assertion)));
+                if (!item || (inScope.size > 0 && !inScope.has(item.id))) {
+                    continue;
+                }
+                if (assertion.status === 'passed') {
+                    run.passed(item, assertion.duration);
+                }
+                else if (assertion.status === 'failed') {
+                    run.failed(item, this.failureMessage(item, fileItem, assertion), assertion.duration);
+                }
+                else if ((0, jestResults_1.isSkipped)(assertion.status)) {
+                    run.skipped(item);
+                }
+            }
+        }
+    }
+    /** TestMessage con la línea exacta del fallo y, si se puede, Expected/Received para la vista de diff. */
+    failureMessage(item, fileItem, assertion) {
+        const text = (0, jestResults_1.stripAnsi)(assertion.failureMessages.join('\n\n'));
+        const message = new vscode.TestMessage(text);
+        const pair = (0, jestResults_1.expectedActual)(text);
+        if (pair) {
+            message.expectedOutput = pair.expected;
+            message.actualOutput = pair.actual;
+        }
+        const where = fileItem.uri ? (0, jestResults_1.failureLocation)(text, fileItem.uri.fsPath) : null;
+        if (where && fileItem.uri) {
+            message.location = new vscode.Location(fileItem.uri, new vscode.Position(where.line - 1, Math.max(0, where.column - 1)));
+        }
+        else if (item.uri && item.range) {
+            message.location = new vscode.Location(item.uri, item.range);
+        }
+        return message;
     }
     /**
      * Busca y abre un método en el archivo TypeScript basándose en el nombre de la prueba.
@@ -619,7 +518,7 @@ Contenido recibido: ${jsonString.substring(0, 200)}...`;
     extractMethodPatterns(testName) {
         const patterns = [];
         // Remover prefijos comunes de pruebas
-        let cleanName = testName
+        const cleanName = testName
             .replace(/^(should|must|can|will|does)\s+/i, '')
             .replace(/\s+(correctly|properly|successfully)$/i, '');
         // Si contiene "create", buscar constructor y ngOnInit
@@ -644,33 +543,54 @@ Contenido recibido: ${jsonString.substring(0, 200)}...`;
      * Detiene el proceso Jest actualmente en ejecución.
      */
     stopCurrentTests() {
+        // sin proceso no hay nada que detener (el ■ del panel Testing puede llegar tarde)
         if (this.currentJestProcess) {
-            console.log('⏹️ Deteniendo pruebas...');
-            this.currentJestProcess.kill('SIGTERM');
+            this.currentJestProcess.kill();
             this.currentJestProcess = null;
             this.setViewState({ ...this.viewState, status: 'stopped', results: undefined, message: undefined });
-            vscode.window.showInformationMessage('Tests stopped');
-        }
-        else {
-            vscode.window.showWarningMessage('No tests are currently running');
         }
     }
     /**
      * Ejecuta un comando en la terminal integrada de VS Code.
      * @param command - El comando a ejecutar.
      */
-    runCommandInTerminal(command) {
-        console.log('🔧 Ejecutando comando en terminal:', command);
-        // Crear o reutilizar una terminal
-        const terminals = vscode.window.terminals;
-        let terminal = terminals.find((t) => t.name === 'Jest Reporter');
-        if (!terminal) {
-            terminal = vscode.window.createTerminal('Jest Reporter');
+    runCommandInTerminal(command, cwd) {
+        // se reutiliza la terminal "Jest Reporter" mientras sea de la misma carpeta
+        let terminal = vscode.window.terminals.find((t) => t.name === 'Jest Reporter');
+        if (terminal && cwd && this.terminalCwd !== cwd) {
+            terminal.dispose();
+            terminal = undefined;
         }
-        // Mostrar la terminal y ejecutar el comando
+        if (!terminal) {
+            terminal = vscode.window.createTerminal({ name: 'Jest Reporter', cwd });
+            this.terminalCwd = cwd;
+        }
         terminal.show();
         terminal.sendText(command);
     }
 }
 exports.TestRunner = TestRunner;
+// ─── Helpers del árbol de tests ──────────────────────────────────────────────
+/** Jest recibe rutas con / en todos los sistemas. */
+function toJestPath(target) {
+    return target.replace(/\\/g, '/');
+}
+function findChild(root, id) {
+    if (root.id === id) {
+        return root;
+    }
+    let found;
+    root.children.forEach((child) => {
+        found = found ?? findChild(child, id);
+    });
+    return found;
+}
+function collectItems(root, into) {
+    into.set(root.id, root);
+    root.children.forEach((child) => collectItems(child, into));
+}
+function markStarted(run, root) {
+    run.started(root);
+    root.children.forEach((child) => markStarted(run, child));
+}
 //# sourceMappingURL=testRunner.js.map

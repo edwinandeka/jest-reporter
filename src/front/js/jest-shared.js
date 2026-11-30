@@ -87,7 +87,10 @@ window.JestShared = (function () {
   }
 
   /* Frames que no son código del usuario: se atenúan en el stack */
-  var INTERNAL_FRAME_RX = /node_modules\/|node:internal|&lt;anonymous&gt;|new Promise \(/; // ya escapado
+  /* Se mira la UBICACIÓN del frame, no el nombre de la función:
+     "Object.<anonymous> (src/a.spec.ts:1:4)" es código del usuario (el nivel
+     superior del spec); "new Promise (<anonymous>)" no tiene archivo. */
+  var INTERNAL_FRAME_RX = /node_modules\/|node:internal|\(&lt;anonymous&gt;\)/; // ya escapado
 
   /**
    * Mensaje de error de Jest → HTML seguro: escapa, enlaza las rutas a su

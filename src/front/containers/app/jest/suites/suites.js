@@ -58,6 +58,8 @@ Titan.modules.create({
 
   /** "2 failed · 1 passed · 1 skipped · 38 ms" — solo lo que no es cero */
   suiteMeta: function (suite, assertions) {
+    // no llegó a correr: un "0 ms" no dice nada
+    if (!assertions.length && suite.status === "failed") return '<span class="jest-fail">failed to run</span>';
     const count = (kind) => assertions.filter((a) => JestShared.statusKind(a.status) === kind).length;
     const parts = [];
     const failed = count("failed");
