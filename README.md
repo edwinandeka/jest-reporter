@@ -68,7 +68,7 @@ Add a menu in file editor (.spec.ts), it allows run the test using Jest (.spec.t
 
 ## Release Notes
 
-### 2.1.1
+### 2.1.2
 - Enhanced UI with modern design and improved visual feedback
 - Added collapsible arrow indicators for test results (up when open, down when closed)
 - Only failed tests are now expandable - passed tests are non-interactive for cleaner UI

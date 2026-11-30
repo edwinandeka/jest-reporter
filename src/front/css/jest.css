@@ -1,0 +1,101 @@
+/* ============================================================
+   Estilos COMPARTIDOS de los componentes containers/app/jest/*.
+   Global a propósito (no se scopea): botones, bloques de código y
+   colores de estado aparecen en varias vistas. Todo con prefijo jest-.
+   El layout de cada componente vive en su propio <view>.css.
+   ============================================================ */
+
+.jest-hidden {
+  display: none !important;
+}
+
+/* ── Botones ────────────────────────────────────────────────────── */
+
+.jest-btn {
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: var(--btn-secondary-bg);
+  color: var(--btn-secondary-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.jest-btn:hover {
+  background: var(--btn-secondary-hover);
+}
+
+.jest-btn:focus-visible {
+  outline: 1px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+
+.jest-btn-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.jest-btn-primary:hover {
+  background: var(--btn-primary-hover);
+}
+
+.jest-btn-danger {
+  background: var(--danger);
+  color: var(--danger-on);
+}
+
+.jest-btn-danger:hover {
+  background: var(--danger-hover);
+}
+
+.jest-btn.is-active {
+  border-color: var(--focus-ring-color);
+  background: var(--state-active);
+}
+
+/* ── Bloques de código ──────────────────────────────────────────── */
+
+.jest-pre {
+  margin: 0;
+  padding: 12px;
+  max-height: 480px;
+  overflow: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.jest-file-link {
+  color: var(--text-link);
+  text-decoration: none;
+}
+
+.jest-file-link:hover {
+  color: var(--text-link-hover);
+  text-decoration: underline;
+}
+
+.jest-json-key { color: var(--code-key); }
+.jest-json-string { color: var(--code-string); }
+.jest-json-number { color: var(--code-number); }
+.jest-diff-plus { color: var(--diff-added); }
+.jest-diff-minus { color: var(--diff-removed); }
+
+.jest-error-word {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* ── Texto de estado ────────────────────────────────────────────── */
+
+.jest-muted { color: var(--text-2); }
+.jest-pass { color: var(--success); font-weight: 700; }
+.jest-fail { color: var(--danger); font-weight: 700; }
+.jest-running { color: var(--info); font-weight: 700; }

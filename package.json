@@ -2,7 +2,7 @@
   "name": "jest-reporter",
   "displayName": "Jest Reporter",
   "description": "Run tests with Jest and view results interactively in a webview.",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "engines": {
     "vscode": "^1.107.0"
   },

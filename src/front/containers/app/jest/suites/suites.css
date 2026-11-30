@@ -1,0 +1,84 @@
+.suites-suite {
+  margin-top: 16px;
+}
+
+.suites-head {
+  margin: 0 0 6px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-body);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.suites-cases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.suites-case {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.suites-case-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  margin: 0;
+  padding: 2px 12px;
+  border-left: 3px solid transparent;
+  user-select: none;
+}
+
+.suites-case.is-passed .suites-case-head {
+  background: var(--success-soft);
+  border-left-color: var(--success);
+}
+
+.suites-case.is-failed .suites-case-head {
+  background: var(--danger-soft);
+  border-left-color: var(--danger);
+  cursor: pointer;
+}
+
+.suites-case.is-failed .suites-case-head:hover {
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+}
+
+.suites-case-head:focus-visible {
+  outline: 1px solid var(--focus-ring-color);
+  outline-offset: -1px;
+}
+
+.suites-arrow {
+  width: 12px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  transform: rotate(90deg);
+  transition: transform .15s ease;
+}
+
+.suites-case.is-closed .suites-arrow {
+  transform: rotate(0deg);
+}
+
+.suites-case:not(.is-failed) .suites-arrow {
+  visibility: hidden;
+}
+
+.suites-case-body {
+  padding: 8px 12px 12px 36px;
+}
+
+.suites-case.is-closed .suites-case-body {
+  display: none;
+}
+
+/* "Only failed": oculta lo que pasó, incluidas las suites sin fallos */
+.is-failed-only .suites-case:not(.is-failed),
+.is-failed-only .suites-suite:not(.is-failed) {
+  display: none;
+}

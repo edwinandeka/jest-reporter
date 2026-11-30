@@ -1,0 +1,9 @@
+.output-section {
+  margin-top: 24px;
+}
+
+.output-head {
+  margin: 0 0 6px;
+  font-size: var(--text-body);
+  font-weight: 600;
+}

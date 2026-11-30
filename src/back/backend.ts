@@ -1,29 +1,5 @@
-import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-
-/**
- * Genera el contenido HTML del webview cargando archivos externos.
- * Convierte las rutas de archivos CSS y JS a URIs seguros del webview.
- * @param panel - El panel del webview.
- * @param extensionPath - Ruta absoluta de la extensión.
- * @returns Contenido HTML completo del webview.
- */
-export function getWebviewContent(panel: vscode.WebviewPanel, extensionPath: string): string {
-  const htmlPath: string = path.join(extensionPath, 'src', 'front', 'index.html');
-  const htmlContent: string = fs.readFileSync(htmlPath, 'utf8');
-
-  const scriptUri: vscode.Uri = panel.webview.asWebviewUri(
-    vscode.Uri.file(path.join(extensionPath, 'src', 'front', 'main.js'))
-  );
-  const styleUri: vscode.Uri = panel.webview.asWebviewUri(
-    vscode.Uri.file(path.join(extensionPath, 'src', 'front', 'main.css'))
-  );
-
-  return htmlContent
-    .replace('<link rel="stylesheet" href="main.css" />', `<link rel="stylesheet" href="${styleUri}" />`)
-    .replace('<script src="main.js"></script>', `<script src="${scriptUri}"></script>`);
-}
 
 /**
  * Abre un archivo en el editor de VS Code en una línea específica.

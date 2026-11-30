@@ -1,0 +1,116 @@
+/* ============================================================
+   Titan JS — tokens de diseño sobre el tema de VS Code
+   ------------------------------------------------------------
+   Sustituye a css/variables.css dentro de un webview. Las vistas v3
+   solo pintan con tokens (--surface-1, --text-1, --danger…), así que
+   basta con definir esos tokens a partir de las variables --vscode-*
+   que VS Code inyecta en el <html> del webview: cualquier vista hereda
+   el tema activo (claro, oscuro, alto contraste) sin tocarla, y cambia
+   en vivo cuando el usuario cambia de tema.
+
+   Los fallbacks son los del tema Dark+ por si una variable falta.
+   ============================================================ */
+:root {
+    /* ── Brand / accent: el azul del botón primario del tema ─── */
+    --brand: var(--vscode-button-background, #0e639c);
+    --brand-contrast: var(--vscode-button-foreground, #ffffff);
+    --brand-200: var(--vscode-textLink-foreground, #3794ff);
+    --accent: var(--vscode-focusBorder, #007fd4);
+    --accent-contrast: var(--vscode-button-foreground, #ffffff);
+
+    /* ── Superficies ─────────────────────────────────────────── */
+    --surface-0: var(--vscode-editor-background, #1e1e1e);
+    --surface-1: var(--vscode-sideBar-background, var(--vscode-editor-background, #252526));
+    --surface-2: var(--vscode-editorWidget-background, #2d2d30);
+    --surface-inverse: var(--vscode-editor-foreground, #d4d4d4);
+
+    /* ── Texto ───────────────────────────────────────────────── */
+    --text-1: var(--vscode-foreground, #cccccc);
+    --text-2: var(--vscode-descriptionForeground, #9d9d9d);
+    --text-3: var(--vscode-disabledForeground, #8c8c8c);
+    --text-inverse: var(--vscode-editor-background, #1e1e1e);
+    --text-link: var(--vscode-textLink-foreground, #3794ff);
+    --text-link-hover: var(--vscode-textLink-activeForeground, #4daafc);
+
+    /* ── Bordes ──────────────────────────────────────────────── */
+    --border-subtle: var(--vscode-widget-border, var(--vscode-panel-border, #2b2b2b));
+    --border: var(--vscode-panel-border, #3e3e42);
+    --border-strong: var(--vscode-focusBorder, #007fd4);
+
+    /* ── Estados ─────────────────────────────────────────────── */
+    --state-hover: var(--vscode-list-hoverBackground, rgba(255, 255, 255, .06));
+    --state-active: var(--vscode-list-activeSelectionBackground, rgba(255, 255, 255, .1));
+    --focus-ring-color: var(--vscode-focusBorder, #007fd4);
+    --focus-ring: 0 0 0 1px var(--vscode-focusBorder, #007fd4);
+
+    /* ── Semánticos: los colores del Testing de VS Code ──────── */
+    --success: var(--vscode-testing-iconPassed, #73c991);
+    --success-on: var(--vscode-editor-background, #1e1e1e);
+    --success-soft: color-mix(in srgb, var(--success) 12%, transparent);
+    --success-border: color-mix(in srgb, var(--success) 45%, transparent);
+
+    --warning: var(--vscode-editorWarning-foreground, #cca700);
+    --warning-on: var(--vscode-editor-background, #1e1e1e);
+    --warning-soft: color-mix(in srgb, var(--warning) 12%, transparent);
+    --warning-border: color-mix(in srgb, var(--warning) 45%, transparent);
+
+    --danger: var(--vscode-testing-iconFailed, var(--vscode-errorForeground, #f14c4c));
+    --danger-on: #ffffff;
+    --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
+    --danger-border: color-mix(in srgb, var(--danger) 45%, transparent);
+    --danger-hover: color-mix(in srgb, var(--danger) 80%, var(--text-1));
+
+    --info: var(--vscode-editorInfo-foreground, #3794ff);
+    --info-on: #ffffff;
+    --info-soft: color-mix(in srgb, var(--info) 12%, transparent);
+    --info-border: color-mix(in srgb, var(--info) 45%, transparent);
+
+    /* ── Sombras y velos ─────────────────────────────────────── */
+    --shadow-sm: 0 1px 2px var(--vscode-widget-shadow, rgba(0, 0, 0, .36));
+    --shadow-md: 0 2px 6px var(--vscode-widget-shadow, rgba(0, 0, 0, .36));
+    --shadow-lg: 0 8px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, .36));
+    --backdrop: rgba(0, 0, 0, .45);
+    --loader-veil: color-mix(in srgb, var(--surface-0) 60%, transparent);
+
+    /* ── Botones ─────────────────────────────────────────────── */
+    --btn-primary-bg: var(--vscode-button-background, #0e639c);
+    --btn-primary-text: var(--vscode-button-foreground, #ffffff);
+    --btn-primary-hover: var(--vscode-button-hoverBackground, #1177bb);
+    --btn-secondary-bg: var(--vscode-button-secondaryBackground, #3a3d41);
+    --btn-secondary-text: var(--vscode-button-secondaryForeground, #ffffff);
+    --btn-secondary-hover: var(--vscode-button-secondaryHoverBackground, #45494e);
+
+    /* ── Código (bloques, salida de consola) ─────────────────── */
+    --code-bg: var(--vscode-textCodeBlock-background, rgba(10, 10, 10, .4));
+    --code-key: var(--vscode-debugTokenExpression-name, #c586c0);
+    --code-string: var(--vscode-debugTokenExpression-string, #ce9178);
+    --code-number: var(--vscode-debugTokenExpression-number, #b5cea8);
+    --diff-added: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+    --diff-removed: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
+
+    /* ── Tipografía: la del editor y la de la UI de VS Code ──── */
+    --font-ui: var(--vscode-font-family, system-ui, sans-serif);
+    --font-mono: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+    --text-xs: .75rem;
+    --text-sm: .8125rem;
+    --text-body: var(--vscode-font-size, 13px);
+    --text-md: .9375rem;
+    --text-lg: 1.0625rem;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--surface-0);
+    color: var(--text-1);
+    font-family: var(--font-ui);
+    font-size: var(--text-body);
+    line-height: 1.5;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* El loader global de Titan existe pero no se ve: las respuestas del host
+   tardan milisegundos y un velo sería solo parpadeo. Una vista que quiera
+   indicar carga la pinta ella (como la vista de Jest con su spinner). */
+#loader-content { display: none !important; }

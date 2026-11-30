@@ -1,0 +1,13 @@
+/* Layout de la página: barras fijas arriba y abajo, centro con scroll. */
+
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.jest-main {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 16px 24px;
+}

@@ -33,27 +33,9 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getWebviewContent = getWebviewContent;
 exports.openFileAtPathAndLine = openFileAtPathAndLine;
-const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const vscode = __importStar(require("vscode"));
-/**
- * Genera el contenido HTML del webview cargando archivos externos.
- * Convierte las rutas de archivos CSS y JS a URIs seguros del webview.
- * @param panel - El panel del webview.
- * @param extensionPath - Ruta absoluta de la extensión.
- * @returns Contenido HTML completo del webview.
- */
-function getWebviewContent(panel, extensionPath) {
-    const htmlPath = path.join(extensionPath, 'src', 'front', 'index.html');
-    const htmlContent = fs.readFileSync(htmlPath, 'utf8');
-    const scriptUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(extensionPath, 'src', 'front', 'main.js')));
-    const styleUri = panel.webview.asWebviewUri(vscode.Uri.file(path.join(extensionPath, 'src', 'front', 'main.css')));
-    return htmlContent
-        .replace('<link rel="stylesheet" href="main.css" />', `<link rel="stylesheet" href="${styleUri}" />`)
-        .replace('<script src="main.js"></script>', `<script src="${scriptUri}"></script>`);
-}
 /**
  * Abre un archivo en el editor de VS Code en una línea específica.
  * Normaliza las rutas de Windows y posiciona el cursor en la línea indicada.

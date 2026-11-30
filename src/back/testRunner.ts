@@ -4,6 +4,8 @@ import * as os from 'os';
 import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import state from './state';
+import { openFileAtPathAndLine } from './backend';
+import { createTitanPanel, TitanPanel } from './titan/titanWebview';
 
 /**
  * Resultado de un test individual en Jest.
@@ -45,6 +47,20 @@ interface JestResults {
 }
 
 /**
+ * Lo que pinta la vista Titan app/jest/results. Es el ÚNICO estado de la UI:
+ * la vista lo pide al montar ('jest/state') y lo recibe cada vez que cambia.
+ */
+interface JestViewState {
+  status: 'idle' | 'loading' | 'results' | 'error';
+  filename?: string;
+  filePath?: string;
+  title?: string;
+  cmd?: string;
+  results?: JestResults;
+  message?: string;
+}
+
+/**
  * Clase que maneja la ejecución de pruebas Jest en VS Code.
  * Se encarga de ejecutar Jest, procesar los resultados y actualizar la UI.
  */
@@ -52,7 +68,8 @@ export class TestRunner {
   private controller: vscode.TestController;
   private context: vscode.ExtensionContext;
   private _fileUri: vscode.Uri;
-  private panel: vscode.WebviewPanel | null = null;
+  private panel: TitanPanel | null = null;
+  private viewState: JestViewState = { status: 'idle' };
   private lastTestPath: string = '';
   private lastTestTitle: string | undefined = undefined;
   private currentJestProcess: ChildProcess | null = null;
@@ -89,57 +106,98 @@ export class TestRunner {
    * @param filename - Nombre del archivo de prueba que se está ejecutando.
    */
   private openWebview(filename: string): void {
-    const panel: vscode.WebviewPanel = vscode.window.createWebviewPanel(
-      'webview-jest-reporter',
-      `Jest-R ${filename || ''}`,
-      vscode.ViewColumn.One,
-      {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-      }
-    );
-
-    // Usar la función getWebviewContent desde el módulo backend
-    const { getWebviewContent } = require('./backend');
-    panel.webview.html = getWebviewContent(panel, this.context.extensionPath);
-
-    panel.webview.onDidReceiveMessage((message: any) => {
-      if (message.command === 'openFile') {
-        const workspacePath: string | undefined = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        if (workspacePath && message.path) {
-          const { openFileAtPathAndLine } = require('./backend');
-          const line: number = message.line || 1;
-          openFileAtPathAndLine(message.path, line, workspacePath);
-        } else if (message.path) {
-          // Fallback: abrir sin línea específica
-          const filePath: vscode.Uri = vscode.Uri.file(message.path);
-          vscode.window.showTextDocument(filePath);
-        }
-      } else if (message.command === 'goToMethod') {
-        const workspacePath: string | undefined = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        if (workspacePath) {
-          this.findAndOpenMethod(message.specPath, message.tsPath, message.testName, workspacePath);
-        }
-      } else if (message.command === 'runAgain') {
-        // Ejecutar las pruebas nuevamente con los mismos parámetros
-        if (this.lastTestPath) {
-          this.runTests(this.lastTestPath, this.lastTestTitle);
-        }
-      } else if (message.command === 'stopTests') {
-        // Detener las pruebas en ejecución
-        this.stopCurrentTests();
-      } else if (message.command === 'runInTerminal') {
-        // Ejecutar comando en la terminal
-        this.runCommandInTerminal(message.terminalCommand);
-      }
+    const panel: TitanPanel = createTitanPanel(this.context, {
+      viewType: 'webview-jest-reporter',
+      title: `Jest-R ${filename || ''}`,
+      root: 'src/front',
+      initialView: { container: 'app', module: 'jest', view: 'index' },
+      debug: this.context.extensionMode === vscode.ExtensionMode.Development,
     });
 
-    // Verificar si el usuario ha cerrado el webview y limpiar la referencia
+    // Rutas que la vista llama con WebService.emit(ruta, datos)
+    panel.on('jest/state', () => ({ StatusResult: 'OK', state: this.viewState }));
+
+    panel.on('jest/run-again', () => {
+      if (!this.lastTestPath) {
+        return { StatusResult: 'FAILURE', ErrorMessage: 'There is no previous run to repeat' };
+      }
+      void this.runTests(this.lastTestPath, this.lastTestTitle);
+      return undefined;
+    });
+
+    panel.on('jest/stop', () => {
+      this.stopCurrentTests();
+    });
+
+    panel.on('jest/open-file', (data: { path?: string; line?: number }) => {
+      if (!data || !data.path) {
+        return { StatusResult: 'FAILURE', ErrorMessage: 'Missing file path' };
+      }
+      this.openFile(data.path, data.line || 1);
+      return undefined;
+    });
+
+    panel.on('jest/open-test', () => this.openCurrentFile(false));
+    panel.on('jest/open-source', () => this.openCurrentFile(true));
+
+    panel.on('jest/run-in-terminal', () => {
+      // el comando lo arma la extensión: la vista no puede mandar texto arbitrario a la terminal
+      if (!this.viewState.cmd) {
+        return { StatusResult: 'FAILURE', ErrorMessage: 'There is no command to run' };
+      }
+      this.runCommandInTerminal(this.viewState.cmd);
+      return undefined;
+    });
+
     panel.onDidDispose(() => {
       this.panel = null;
     });
 
     this.panel = panel;
+  }
+
+  /** Cambia el estado de la UI y se lo empuja a la vista. */
+  private setViewState(next: JestViewState): void {
+    this.viewState = next;
+    this.panel?.emit('jest/state', next);
+  }
+
+  /** Error en la ejecución actual, conservando archivo y comando para la barra y el pie. */
+  private showError(message: string): void {
+    const { filename, filePath, title, cmd } = this.viewState;
+    this.setViewState({ status: 'error', filename, filePath, title, cmd, message });
+  }
+
+  /** Comando equivalente para la terminal (el mismo que ve el usuario en el pie). */
+  private buildCommand(filePath: string, title?: string): string {
+    let cmd: string = `./node_modules/.bin/jest "${filePath}"`;
+    if (title) {
+      cmd += ` -t "${title}"`;
+    }
+    return cmd;
+  }
+
+  private openFile(filePath: string, line: number): void {
+    const workspacePath: string | undefined = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (workspacePath) {
+      openFileAtPathAndLine(filePath, line, workspacePath);
+    } else {
+      void vscode.window.showTextDocument(vscode.Uri.file(filePath));
+    }
+  }
+
+  /** Abre el spec de la ejecución actual o, con source = true, el archivo que prueba. */
+  private openCurrentFile(source: boolean): { StatusResult: string; ErrorMessage?: string } {
+    const specPath: string | undefined = this.viewState.filePath;
+    if (!specPath) {
+      return { StatusResult: 'FAILURE', ErrorMessage: 'No test file selected' };
+    }
+    const target: string = source ? specPath.replace(/\.spec\.ts$/, '.ts') : specPath;
+    if (source && !fs.existsSync(target)) {
+      return { StatusResult: 'FAILURE', ErrorMessage: `File not found: ${path.basename(target)}` };
+    }
+    this.openFile(target, 1);
+    return { StatusResult: 'OK' };
   }
 
   /**
@@ -222,22 +280,24 @@ export class TestRunner {
     // Abrir el WebView si no está abierto
     if (this.panel === null) {
       this.openWebview(filename);
+    } else {
+      this.panel.title = `Jest-R ${filename}`;
     }
 
-    // ✅ Enviar los resultados al WebView con el comando completo
-    const loadingData = {
-      filename: filename,
+    this.setViewState({
+      status: 'loading',
+      filename,
       filePath: testFiles[0],
-      title: title
-    };
-    this.sendToWebview('loading', loadingData);
+      title,
+      cmd: this.buildCommand(testFiles[0], title),
+    });
 
     const jestPath: string | null = this.getJestPath();
     if (!jestPath) {
       run.appendOutput('⚠️ Jest no está instalado.\n');
       vscode.window.showErrorMessage('❌ Jest no encontrado. Ejecuta "npm install".');
       run.end();
-      this.sendToWebview('error', 'Jest no instalado.');
+      this.showError('Jest no instalado.');
       return;
     }
 
@@ -280,6 +340,13 @@ export class TestRunner {
     });
 
     jestProcess.on('close', (code: number | null) => {
+      // Detenido por el usuario o reemplazado por otra ejecución: su salida
+      // ya no es la que la UI está mostrando, no debe pisarla.
+      if (this.currentJestProcess !== jestProcess) {
+        run.end();
+        return;
+      }
+
       // Limpiar referencia del proceso
       this.currentJestProcess = null;
 
@@ -307,7 +374,7 @@ export class TestRunner {
       testItems.forEach((test) =>
         run.failed(test, new vscode.TestMessage('Error:\n' + error.message), Date.now())
       );
-      this.sendToWebview('error', `Error:\n${error.message}`);
+      this.showError(`Error:\n${error.message}`);
       run.end();
     });
   }
@@ -358,7 +425,7 @@ export class TestRunner {
 Salida recibida: ${output.substring(0, 200)}...
 Error: ${outputError}`;
         console.error(errorMsg);
-        this.sendToWebview('error', errorMsg);
+        this.showError(errorMsg);
         throw new Error('No se encontró un objeto JSON válido en la salida de Jest.');
       }
 
@@ -371,14 +438,14 @@ Error: ${outputError}`;
         const errorMsg: string = `Error al parsear JSON de Jest: ${(parseError as Error).message}
 Contenido recibido: ${jsonString.substring(0, 200)}...`;
         console.error(errorMsg);
-        this.sendToWebview('error', errorMsg);
+        this.showError(errorMsg);
         throw parseError;
       }
 
       if (!results.testResults || !Array.isArray(results.testResults)) {
         const errorMsg: string = 'La respuesta de Jest no tiene el formato esperado (falta testResults)';
         console.error(errorMsg, results);
-        this.sendToWebview('error', errorMsg);
+        this.showError(errorMsg);
         throw new Error(errorMsg);
       }
 
@@ -442,8 +509,12 @@ Contenido recibido: ${jsonString.substring(0, 200)}...`;
         });
       }
 
-      // ✅ Enviar los resultados al WebView
-      this.sendToWebview('results', results);
+      // ✅ Enviar los resultados al WebView (fullOutput es el JSON crudo: la vista no lo usa)
+      this.setViewState({
+        ...this.viewState,
+        status: 'results',
+        results: { ...results, fullOutput: undefined },
+      });
 
       state.setTestResults(results);
 
@@ -509,21 +580,6 @@ Contenido recibido: ${jsonString.substring(0, 200)}...`;
   }
 
   /**
-   * Envía un mensaje al webview.
-   * @param command - El comando a ejecutar en el webview.
-   * @param message - El mensaje o datos a enviar.
-   */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private sendToWebview(command: string, message: any): void {
-    if (this.panel && this.panel.webview) {
-      this.panel.webview.postMessage({
-        command,
-        message,
-      });
-    }
-  }
-
-  /**
    * Busca y abre un método en el archivo TypeScript basándose en el nombre de la prueba.
    * Analiza el código de la prueba para encontrar llamadas a métodos y luego busca esos métodos en el archivo .ts
    * @param specPath - Ruta del archivo .spec.ts
@@ -532,7 +588,6 @@ Contenido recibido: ${jsonString.substring(0, 200)}...`;
    * @param workspacePath - Ruta del workspace
    */
   private findAndOpenMethod(specPath: string, tsPath: string, testName: string, workspacePath: string): void {
-    const { openFileAtPathAndLine } = require('./backend');
 
     // Normalizar las rutas
     specPath = specPath.replace(/\//gm, '\\');
@@ -737,7 +792,7 @@ Contenido recibido: ${jsonString.substring(0, 200)}...`;
       console.log('⏹️ Deteniendo pruebas...');
       this.currentJestProcess.kill('SIGTERM');
       this.currentJestProcess = null;
-      this.sendToWebview('error', 'Tests stopped by user');
+      this.showError('Tests stopped by user');
       vscode.window.showInformationMessage('Tests stopped');
     } else {
       vscode.window.showWarningMessage('No tests are currently running');

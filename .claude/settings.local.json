@@ -4,7 +4,9 @@
       "Bash(npm install:*)",
       "Bash(npm run compile:*)",
       "Bash(npx vsce:*)",
-      "Bash(dir:*)"
+      "Bash(dir:*)",
+      "Bash(findstr:*)",
+      "Bash(Select-String \"front\")"
     ]
   }
 }

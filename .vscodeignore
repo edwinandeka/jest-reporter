@@ -1,13 +1,14 @@
 .vscode/**
 .vscode-test/**
 test/**
-src/**
+src/**/*.ts
+src/**/*.tsx
+src/back/**
 .gitignore
 .yarnrc
 vsc-extension-quickstart.md
 **/jsconfig.json
 **/.eslintrc.json
 **/tsconfig.json
-**/*.ts
-**/*.tsx
+!src/front/**
 !out/**/*.js

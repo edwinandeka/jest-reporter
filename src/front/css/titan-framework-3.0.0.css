@@ -1,0 +1,598 @@
+/**
+
+ modal
+
+@brand-primary: #CD1818;
+
+@brand-success: #5cb85c;
+
+@brand-info:    #5bc0de;
+
+@brand-warning: #f0ad4e;
+
+@brand-danger:  #d9534f;
+
+
+
+*/
+
+
+
+/* (Headers de color sólido removidos — ahora el header siempre va oscuro,
+   el acento del tipo se muestra solo en border-bottom y título. Ver bloque
+   Titan Dialog abajo) */
+
+
+
+
+
+
+
+div#titan-popup {
+
+	position: absolute;
+
+	bottom: 30px;
+
+	left: 30px;
+
+	display: none;
+
+	z-index: 10001;
+
+}
+
+
+
+div#titan-popup .alert{
+
+	margin: 0;
+
+	box-shadow: var(--shadow-lg);
+
+}
+
+
+
+div.tab-content{
+
+	/*height: calc(100% - 42px);*/
+
+}
+
+div.tab-pane  {
+
+	/*height: 100%;*/
+
+}
+
+
+
+/* (Reglas antiguas con background #fff removidas — ver bloque Titan Dialog abajo) */
+
+
+/* =========================================================================
+   Titan Dialog — tema oscuro global, tokens de variables.css
+   Aplica a cualquier módulo que invoque Titan.Dialog.create(...)
+   ========================================================================= */
+
+/* Centrar verticalmente y reducir ancho. Override del .modal-dialog de
+   Bootstrap sin tocar el template JS del framework. */
+#titan-message-modal-id .modal-dialog {
+	display: flex;
+	align-items: center;
+	min-height: calc(100% - 1rem);
+	max-width: 420px;
+	margin: 0.5rem auto;
+}
+
+@media (min-width: 576px) {
+	#titan-message-modal-id .modal-dialog {
+		min-height: calc(100% - 3.5rem);
+		margin: 1.75rem auto;
+	}
+}
+
+#titan-message-modal-id .modal-content {
+	background: var(--surface-1);
+	color: var(--text-1);
+	border: 1px solid var(--border-subtle);
+	border-radius: 12px;
+	box-shadow: 0 0px 0 2000px var(--backdrop);
+	width: 100%;
+}
+
+#titan-message-modal-id .modal-header {
+	background: var(--surface-1);
+	border-bottom: 1px solid var(--border-subtle);
+	padding: 0.75rem 1rem;
+	border-top-left-radius: 12px;
+	border-top-right-radius: 12px;
+}
+
+#titan-message-modal-id .modal-header .modal-title {
+	color: var(--text-1);
+	font-weight: 600;
+	font-size: 15px;
+	line-height: 1.3;
+}
+
+/* La X de bootstrap es un SVG negro incrustado en el CSS: no se le puede
+   cambiar el color, solo invertirlo. Antes se invertía SIEMPRE porque este
+   modal tenía la cabecera oscura fija; ahora sigue al tema, así que en claro
+   la inversión lo dejaría blanco sobre blanco. Se invierte solo en oscuro. */
+#titan-message-modal-id .modal-header .btn-close {
+	opacity: 0.6;
+}
+
+[data-theme="dark"] #titan-message-modal-id .modal-header .btn-close {
+	filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+#titan-message-modal-id .modal-header .btn-close:hover {
+	opacity: 1;
+}
+
+#titan-message-modal-id .modal-body {
+	color: var(--text-2);
+	font-size: 14px;
+	line-height: 1.5;
+	padding: 1rem;
+}
+
+#titan-message-modal-id .modal-body strong {
+	color: var(--text-1);
+}
+
+#titan-message-modal-id .modal-footer {
+	background: var(--surface-1);
+	border-top: 1px solid var(--border-subtle);
+	padding: 0.625rem 1rem;
+	gap: 0.5rem;
+	border-bottom-left-radius: 12px;
+	border-bottom-right-radius: 12px;
+}
+
+#titan-message-modal-id .modal-footer .btn {
+	border-radius: 8px;
+	padding: 0.375rem 0.9rem;
+	font-weight: 500;
+	font-size: 14px;
+	border: 1px solid transparent;
+}
+
+#titan-message-modal-id .modal-footer .btn-secondary {
+	background: transparent;
+	color: var(--text-2);
+	border-color: var(--border-subtle);
+}
+
+#titan-message-modal-id .modal-footer .btn-secondary:hover {
+	background: var(--surface-2);
+	color: var(--text-1);
+}
+
+#titan-message-modal-id .modal-footer .btn-warning {
+	background: var(--btn-primary-bg);
+	color: var(--text-1);
+	border-color: var(--btn-primary-bg);
+}
+
+#titan-message-modal-id .modal-footer .btn-warning:hover {
+	background: var(--btn-primary-hover);
+	border-color: var(--btn-primary-hover);
+	color: var(--text-1);
+}
+
+/* Variantes de header por tipo — acento en el borde inferior y título */
+#titan-message-modal-id .modal-header.danger {
+	border-bottom-color: var(--danger);
+}
+#titan-message-modal-id .modal-header.danger .modal-title { color: var(--danger); }
+
+#titan-message-modal-id .modal-header.warning {
+	border-bottom-color: var(--warning);
+}
+#titan-message-modal-id .modal-header.warning .modal-title { color: var(--warning); }
+
+#titan-message-modal-id .modal-header.info {
+	border-bottom-color: var(--info);
+}
+#titan-message-modal-id .modal-header.info .modal-title { color: var(--info); }
+
+#titan-message-modal-id .modal-header.success {
+	border-bottom-color: var(--success);
+}
+#titan-message-modal-id .modal-header.success .modal-title { color: var(--success); }
+
+/* Botón primario en contexto danger: rojo */
+#titan-message-modal-id:has(.modal-header.danger) .modal-footer .btn-warning {
+	background: var(--danger);
+	border-color: var(--danger);
+	color: var(--text-1);
+}
+#titan-message-modal-id:has(.modal-header.danger) .modal-footer .btn-warning:hover {
+	background: var(--danger-hover);
+	border-color: var(--danger-hover);
+}
+
+
+/* ===================================================================== */
+/* Titan v3 — loader global                                              */
+/* ===================================================================== */
+
+#loader-content {
+  position: fixed;
+  inset: 0;
+  background: var(--loader-veil);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10800;
+}
+
+#loader-content .titan3-spinner {
+  width: 42px;
+  height: 42px;
+  border: 4px solid var(--brand-200);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: titan3-spin 0.8s linear infinite;
+}
+
+@keyframes titan3-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ===================================================================== */
+/* Titan v3 — toasts (Titan.ui.toast / Titan.popup.*)                    */
+/* ===================================================================== */
+
+/* Abajo a la derecha y no arriba: arriba viven el appbar, su buscador y sus
+   menús, y cada aviso los tapaba justo cuando más se usan. El rincón
+   inferior no pisa nada interactivo. Los nuevos entran por abajo y quedan
+   los más recientes más cerca del borde. */
+#titan3-toasts {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 11000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: min(400px, calc(100vw - 32px));
+}
+
+/* Color pleno por tipo: el toast ES el color, sin superficie ni acentos.
+   Se probó la variante de tarjeta (fondo --surface-1 + borde de acento) y
+   se descartó: en la esquina inferior, donde la atención es más baja, el
+   bloque sólido se separa del contenido a primera vista. La legibilidad la
+   garantizan los pares --*-on de variables.css, medidos en los dos temas. */
+.titan3-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 280px;
+  max-width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-body);
+  line-height: 1.45;
+  animation: titan3-toast-in 0.25s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+@keyframes titan3-toast-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* La salida es hacia abajo porque ahora viven abajo. */
+.titan3-toast-out {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+/* Sin círculo, coherente con el plano: el glifo hereda la tinta del toast.
+   Sigue existiendo porque es quien dice el TIPO sin depender del color. */
+.titan3-toast-icon {
+  flex-shrink: 0;
+  width: 20px;
+  margin-top: 1px;
+  display: inline-flex;
+  justify-content: center;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-style: normal;
+}
+
+.titan3-toast-text {
+  flex: 1;
+  min-width: 0;
+  padding-top: 1px;
+  overflow-wrap: break-word;
+}
+
+/* Hereda la tinta del toast y solo cambia de peso: sobre un fondo de color
+   pleno no hay tokens de gris que sirvan en los dos temas. */
+.titan3-toast-close {
+  flex-shrink: 0;
+  border: 0;
+  background: none;
+  padding: 3px 5px;
+  margin: -2px -3px 0 0;
+  border-radius: 6px;
+  cursor: pointer;
+  color: inherit;
+  opacity: 0.65;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.titan3-toast-close:hover {
+  opacity: 1;
+}
+
+.titan3-toast-info    { background: var(--info);    color: var(--info-on); }
+.titan3-toast-success { background: var(--success); color: var(--success-on); }
+.titan3-toast-warning { background: var(--warning); color: var(--warning-on); }
+.titan3-toast-error   { background: var(--danger);  color: var(--danger-on); }
+
+/* En pantallas estrechas ocupan el ancho: un toast flotante de 280px en un
+   móvil de 360 igual tapaba casi todo, mejor que se integre como banda. */
+@media (max-width: 560px) {
+  #titan3-toasts {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    max-width: none;
+    align-items: stretch;
+  }
+
+  .titan3-toast {
+    min-width: 0;
+  }
+}
+
+/* ===================================================================== */
+/* Titan v3 — diálogos (Titan.ui.dialog / confirm)                       */
+/* ===================================================================== */
+
+.titan3-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10900;
+}
+
+.titan3-modal {
+  background: var(--surface-1);
+  color: var(--text-1);
+  border-radius: 12px;
+  width: min(92vw, 420px);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.titan3-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.titan3-modal-header h5 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.titan3-modal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: var(--text-sm);
+  flex: 0 0 auto;
+}
+
+.titan3-modal-info    .titan3-modal-icon,
+.titan3-modal-primary .titan3-modal-icon { background: var(--info);    color: var(--info-on); }
+.titan3-modal-success .titan3-modal-icon { background: var(--success); color: var(--success-on); }
+.titan3-modal-warning .titan3-modal-icon { background: var(--warning); color: var(--warning-on); }
+.titan3-modal-error   .titan3-modal-icon { background: var(--danger);  color: var(--danger-on); }
+
+.titan3-modal-body {
+  padding: 16px 18px;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.titan3-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.titan3-btn {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 18px;
+  font-size: var(--text-sm);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.titan3-btn-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.titan3-btn-primary:hover { background: var(--btn-primary-hover); }
+
+.titan3-btn-ghost {
+  background: transparent;
+  color: var(--text-2);
+  border: 1px solid var(--border);
+}
+
+.titan3-btn-ghost:hover { background: var(--surface-2); }
+
+/* ===================================================================== */
+/* Titan v3 — mensaje de validación junto al campo                       */
+/* ===================================================================== */
+
+.titan-msj-error {
+  display: block;
+  color: var(--danger);
+  font-size: var(--text-xs);
+  margin-top: 4px;
+}
+/* ===================================================================== */
+/* Titan v3 — panel de error en pantalla (solo con Titan.debug)           */
+/* ===================================================================== */
+
+.titan-error-view {
+  position: fixed;
+  inset: 0;
+  z-index: 11500;
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+  padding: 40px;
+  overflow: auto;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.titan-error-view-panel {
+  max-width: 900px;
+  margin: 0 auto;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+}
+
+.titan-error-view-head {
+  background: #7f1d1d;
+  padding: 16px 22px;
+  position: relative;
+}
+
+.titan-error-view-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+  padding-right: 40px;
+}
+
+.titan-error-view-where {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #fecaca;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+.titan-error-view-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  width: 30px;
+  height: 30px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.titan-error-view-close:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.titan-error-view-message {
+  margin: 0;
+  padding: 16px 22px;
+  font-size: 14px;
+  color: #fca5a5;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  border-bottom: 1px solid #1e293b;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.titan-error-view-code {
+  margin: 0;
+  padding: 14px 0;
+  background: #020617;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-x: auto;
+}
+
+.titan-error-view-line {
+  display: flex;
+  gap: 14px;
+  padding: 0 22px;
+  white-space: pre;
+}
+
+.titan-error-view-line-bad {
+  background: rgba(220, 38, 38, 0.22);
+  border-left: 3px solid #dc2626;
+  padding-left: 19px;
+}
+
+.titan-error-view-num {
+  color: #475569;
+  text-align: right;
+  min-width: 42px;
+  user-select: none;
+  flex: 0 0 auto;
+}
+
+.titan-error-view-line-bad .titan-error-view-num {
+  color: #f87171;
+  font-weight: 700;
+}
+
+.titan-error-view-src {
+  color: #cbd5e1;
+}
+
+.titan-error-view-stack {
+  margin: 0;
+  padding: 14px 22px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+  color: #64748b;
+  border-top: 1px solid #1e293b;
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.titan-error-view-hint {
+  padding: 10px 22px;
+  font-size: 12px;
+  color: #64748b;
+  border-top: 1px solid #1e293b;
+}

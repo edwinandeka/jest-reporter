@@ -1,0 +1,17 @@
+<header class="toolbar-head">
+  <h1 class="toolbar-title">Jest Reporter</h1>
+  <span var="fileName" class="toolbar-file"></span>
+</header>
+
+<nav var="actions" class="toolbar-actions jest-hidden">
+  <button var="runBtn" type="button" class="jest-btn jest-btn-primary" on-click="runOrStop" title="Run tests again">
+    ▶ Run Again
+  </button>
+  <button var="failedOnlyBtn" type="button" class="jest-btn" on-click="toggleFailedOnly" aria-pressed="false"
+    title="Show only failed tests">
+    Only failed
+  </button>
+  <div class="toolbar-spacer"></div>
+  <button type="button" class="jest-btn" on-click="openSource" title="Open the file under test">Open File</button>
+  <button type="button" class="jest-btn" on-click="openTest" title="Open the spec file">Open Test</button>
+</nav>
