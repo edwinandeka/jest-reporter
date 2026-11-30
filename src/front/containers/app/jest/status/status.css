@@ -2,44 +2,62 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 64px 16px;
-  color: var(--text-2);
+  gap: 8px;
+  max-width: 46ch;
+  margin: 0 auto;
+  padding: 72px 16px;
   text-align: center;
+}
+
+.status-icon {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 8px;
+  color: var(--text-3);
 }
 
 .status-title {
   margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.status-text {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.status-text b {
   color: var(--text-1);
-  font-size: var(--text-lg);
   font-weight: 600;
 }
 
 .status-name {
   margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-code);
 }
 
-.status-spinner {
-  width: 40px;
-  height: 40px;
-  border: 4px solid var(--border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: status-spin .8s linear infinite;
+.status-error {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 960px;
+  padding: 24px 0;
 }
 
-@keyframes status-spin {
-  to { transform: rotate(360deg); }
+.status-error-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--danger-text);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .status-spinner { animation-duration: 2.4s; }
-}
-
-.status-error h2 {
-  margin: 16px 0 8px;
-  color: var(--danger);
-  font-size: var(--text-lg);
+.status-error-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
 }

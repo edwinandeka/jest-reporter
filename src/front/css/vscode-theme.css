@@ -56,6 +56,9 @@
 
     --danger: var(--vscode-testing-iconFailed, var(--vscode-errorForeground, #f14c4c));
     --danger-on: #ffffff;
+    /* rojo para TEXTO: errorForeground ya viene ajustado al contraste de cada
+       tema; el de testing (iconos) se queda corto sobre fondo claro */
+    --danger-text: var(--vscode-errorForeground, #f48771);
     --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
     --danger-border: color-mix(in srgb, var(--danger) 45%, transparent);
     --danger-hover: color-mix(in srgb, var(--danger) 80%, var(--text-1));
@@ -88,14 +91,27 @@
     --diff-added: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
     --diff-removed: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
 
+    /* ── Controles nativos de VS Code (toolbar, toggles, progreso) ── */
+    --toolbar-hover: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, .31));
+    --toolbar-active: var(--vscode-toolbar-activeBackground, rgba(99, 102, 103, .31));
+    --toggle-on-bg: var(--vscode-inputOption-activeBackground, rgba(36, 137, 219, .51));
+    --toggle-on-border: var(--vscode-inputOption-activeBorder, #2488db);
+    --toggle-on-text: var(--vscode-inputOption-activeForeground, #ffffff);
+    --progress: var(--vscode-progressBar-background, #0e70c0);
+    --row-hover: var(--vscode-list-hoverBackground, rgba(255, 255, 255, .04));
+
     /* ── Tipografía: la del editor y la de la UI de VS Code ──── */
+    /* En px a propósito: VS Code escala el webview con su propio zoom, y la
+       escala tiene que partir de su tamaño de UI (13px), no de los 16px del
+       navegador — con rem, sm y body valían lo mismo. */
     --font-ui: var(--vscode-font-family, system-ui, sans-serif);
     --font-mono: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
-    --text-xs: .75rem;
-    --text-sm: .8125rem;
+    --text-xs: 11px;
+    --text-sm: 12px;
     --text-body: var(--vscode-font-size, 13px);
-    --text-md: .9375rem;
-    --text-lg: 1.0625rem;
+    --text-md: 14px;
+    --text-lg: 16px;
+    --text-code: var(--vscode-editor-font-size, 12px);
 }
 
 html, body {
@@ -109,6 +125,28 @@ html, body {
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* ── Superficies del navegador, con los colores del editor ──────── */
+
+::selection {
+    background: var(--vscode-editor-selectionBackground, #264f78);
+}
+
+:focus-visible {
+    outline: 1px solid var(--focus-ring-color);
+    outline-offset: -1px;
+}
+
+* {
+    scrollbar-color: var(--vscode-scrollbarSlider-background, rgba(121, 121, 121, .4)) transparent;
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background, rgba(121, 121, 121, .4)); }
+::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground, rgba(100, 100, 100, .7)); }
+::-webkit-scrollbar-thumb:active { background: var(--vscode-scrollbarSlider-activeBackground, rgba(191, 191, 191, .4)); }
 
 /* El loader global de Titan existe pero no se ve: las respuestas del host
    tardan milisegundos y un velo sería solo parpadeo. Una vista que quiera

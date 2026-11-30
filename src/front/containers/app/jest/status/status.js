@@ -1,11 +1,12 @@
 /*
  * @module app/jest/status — lo que ocupa el centro cuando NO hay resultados:
- * vacío (idle), ejecutando (loading) o error. Con resultados se oculta entero.
+ * vacío (idle), ejecutando (loading), detenido (stopped) o error. Con resultados se oculta entero.
  */
 Titan.modules.create({
   scripts: ["jest-shared.js"],
 
   ready: function () {
+    JestShared.paintIcons(this.container);
     return JestShared.watchState((s) => this.render(s));
   },
 
@@ -14,6 +15,7 @@ Titan.modules.create({
 
     this.emptyBox.toggleClass("jest-hidden", s.status !== "idle");
     this.loadingBox.toggleClass("jest-hidden", s.status !== "loading");
+    this.stoppedBox.toggleClass("jest-hidden", s.status !== "stopped");
     this.errorBox.toggleClass("jest-hidden", s.status !== "error");
 
     if (s.status === "loading") {

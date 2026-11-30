@@ -51,7 +51,7 @@ interface JestResults {
  * la vista lo pide al montar ('jest/state') y lo recibe cada vez que cambia.
  */
 interface JestViewState {
-  status: 'idle' | 'loading' | 'results' | 'error';
+  status: 'idle' | 'loading' | 'results' | 'error' | 'stopped';
   filename?: string;
   filePath?: string;
   title?: string;
@@ -792,7 +792,7 @@ Contenido recibido: ${jsonString.substring(0, 200)}...`;
       console.log('⏹️ Deteniendo pruebas...');
       this.currentJestProcess.kill('SIGTERM');
       this.currentJestProcess = null;
-      this.showError('Tests stopped by user');
+      this.setViewState({ ...this.viewState, status: 'stopped', results: undefined, message: undefined });
       vscode.window.showInformationMessage('Tests stopped');
     } else {
       vscode.window.showWarningMessage('No tests are currently running');

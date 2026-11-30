@@ -1,9 +1,51 @@
-.output-section {
-  margin-top: 24px;
+.output {
+  margin-top: 28px;
+  border-top: 1px solid var(--border);
 }
 
-.output-head {
-  margin: 0 0 6px;
-  font-size: var(--text-body);
+.output-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 8px;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.output-summary::-webkit-details-marker {
+  display: none;
+}
+
+.output-summary:hover {
+  color: var(--text-1);
+  background: var(--row-hover);
+}
+
+.output-arrow {
+  transition: transform .12s ease-out;
+}
+
+.output[open] .output-arrow {
+  transform: rotate(90deg);
+}
+
+.output-title {
   font-weight: 600;
+}
+
+.output-lines {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.output-pre {
+  margin: 4px 0 0;
+  max-height: 420px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .output-arrow { transition: none; }
 }

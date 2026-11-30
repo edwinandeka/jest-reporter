@@ -1,9 +1,10 @@
-<footer class="footer-bar">
-  <div var="summary" class="footer-summary"></div>
+<footer class="footer">
+  <div var="summary" class="footer-summary jest-num" role="status"></div>
   <div class="footer-cmd">
-    <span class="jest-muted">cmd:</span>
-    <a var="cmdLink" href="#" class="footer-cmd-link" on-click="runInTerminal" title="Run command in terminal"></a>
-    <button type="button" class="jest-btn jest-btn-primary footer-play" on-click="runInTerminal"
-      title="Run command in terminal">▶</button>
+    <a var="cmdLink" href="#" class="footer-cmd-link" on-click="runInTerminal" title="Run this command in the terminal"></a>
+    <button type="button" class="jest-btn jest-btn-ghost" on-click="runInTerminal" aria-label="Run in Terminal"
+      title="Run this command in the terminal">
+      <i data-icon="terminal"></i><span class="footer-label">Run in Terminal</span>
+    </button>
   </div>
 </footer>

@@ -1,14 +1,27 @@
 <div var="emptyBox" class="status-box">
-  <p>Run a spec file to see its results here.</p>
+  <i data-icon="beaker" class="status-icon"></i>
+  <h2 class="status-title">No results yet</h2>
+  <p class="status-text">Run a spec file to see its results here: use <b>Run Test File</b> in the editor title bar,
+    or run a test from the Testing view.</p>
 </div>
 
 <div var="loadingBox" class="status-box jest-hidden" role="status">
-  <div class="status-spinner" aria-hidden="true"></div>
+  <i data-icon="loading" class="status-icon jest-spin"></i>
   <h2 class="status-title">Running tests…</h2>
   <p var="loadingName" class="status-name"></p>
 </div>
 
-<div var="errorBox" class="status-error jest-hidden" role="alert">
-  <h2>Error</h2>
+<div var="stoppedBox" class="status-box jest-hidden" role="status">
+  <i data-icon="stop" class="status-icon"></i>
+  <h2 class="status-title">Run stopped</h2>
+  <p class="status-text">Press <b>Run Again</b> to start it over.</p>
+</div>
+
+<div var="errorBox"class="status-error jest-hidden" role="alert">
+  <div class="status-error-head">
+    <i data-icon="alert"></i>
+    <h2 class="status-error-title">The tests could not run</h2>
+  </div>
   <pre var="errorText" class="jest-pre"></pre>
+  <p class="status-text">Fix the problem above and press <b>Run Again</b>.</p>
 </div>

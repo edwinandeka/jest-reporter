@@ -1,5 +1,5 @@
 /*
- * @module app/jest/toolbar — título, archivo actual y acciones de la ejecución.
+ * @module app/jest/toolbar — título, archivo actual, acciones y progreso de la ejecución.
  *
  * Emite "jest:failed-only" (Titan.events) cuando cambia el filtro; lo escucha
  * suites. La preferencia se guarda en JestShared.prefs.
@@ -8,6 +8,8 @@ Titan.modules.create({
   scripts: ["jest-shared.js"],
 
   ready: function () {
+    JestShared.paintIcons(this.container);
+
     this.state.status = "idle";
     this.state.failedOnly = !!JestShared.prefs.get().failedOnly;
     this.paintFailedOnly();
@@ -21,8 +23,10 @@ Titan.modules.create({
     this.actions.toggleClass("jest-hidden", s.status === "idle");
 
     const running = s.status === "loading";
+    this.progress.prop("hidden", !running);
+    this.runIcon.html(JestShared.svg(running ? "stop" : "play"));
+    this.runLabel.text(running ? "Stop" : "Run Again");
     this.runBtn
-      .text(running ? "■ Stop" : "▶ Run Again")
       .attr("title", running ? "Stop the running tests" : "Run tests again")
       .toggleClass("jest-btn-danger", running)
       .toggleClass("jest-btn-primary", !running);
@@ -40,9 +44,7 @@ Titan.modules.create({
   },
 
   paintFailedOnly: function () {
-    this.failedOnlyBtn
-      .toggleClass("is-active", this.state.failedOnly)
-      .attr("aria-pressed", String(this.state.failedOnly));
+    this.failedOnlyBtn.attr("aria-pressed", String(this.state.failedOnly));
   },
 
   openSource: function () { JestShared.send("jest/open-source"); },

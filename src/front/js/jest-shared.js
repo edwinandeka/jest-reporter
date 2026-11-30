@@ -20,7 +20,51 @@ window.JestShared = (function () {
   /* Rutas de archivo con línea (y columna opcional): F:/a/b.ts:40:28 o src/x.ts:12 */
   var FILE_RX = /([A-Za-z]:\/[^\s:]+\.(?:ts|js|tsx|jsx)|(?:src|app)\/[^\s:]+\.(?:ts|js|tsx|jsx)):(\d+)(?::(\d+))?/g;
 
-  var STATUS_ICON = { passed: "✅", failed: "❌" };
+  /* Iconos SVG de 16px en un solo trazo (estilo codicon), coloreados con
+     currentColor. <i data-icon="play"></i> en una plantilla se pinta con
+     JestShared.paintIcons(container); en JS, JestShared.svg("play"). */
+  var ICONS = {
+    passed: '<circle cx="8" cy="8" r="6.25"/><path d="M5.4 8.2l1.8 1.8 3.4-3.7"/>',
+    failed: '<circle cx="8" cy="8" r="6.25"/><path d="M6 6l4 4M10 6l-4 4"/>',
+    skipped: '<circle cx="8" cy="8" r="6.25"/><path d="M3.6 12.4l8.8-8.8"/>',
+    chevron: '<path d="M6 3.5L10.5 8 6 12.5"/>',
+    play: '<path d="M5 3.2v9.6L12.6 8z" fill="currentColor"/>',
+    stop: '<rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor"/>',
+    filter: '<path d="M2.5 4h11M4.5 8h7M6.5 12h3"/>',
+    file: '<path d="M4 1.75h5l3 3v9.5H4z"/><path d="M9 1.75v3h3"/>',
+    beaker: '<path d="M6 1.75v4.5L2.8 12.3a1.3 1.3 0 0 0 1.1 1.95h8.2a1.3 1.3 0 0 0 1.1-1.95L10 6.25v-4.5"/><path d="M5 1.75h6M4.6 9.5h6.8"/>',
+    terminal: '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/><path d="M4.5 6l2 2-2 2M8.5 10.5h3"/>',
+    alert: '<path d="M8 2.2l6.2 11H1.8z"/><path d="M8 6.5v3M8 11.3v.2"/>',
+    loading: '<path d="M8 1.75a6.25 6.25 0 1 0 6.25 6.25"/>'
+  };
+
+  function svg(name, cls) {
+    var body = ICONS[name];
+    if (!body) return "";
+    return '<svg class="jest-ico' + (cls ? " " + cls : "") + '" viewBox="0 0 16 16" width="16" height="16"' +
+      ' fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"' +
+      ' aria-hidden="true" focusable="false">' + body + "</svg>";
+  }
+
+  /** Sustituye cada <i data-icon="x"> de la vista por su SVG. */
+  function paintIcons($root) {
+    $root.find("i[data-icon]").each(function () {
+      var cls = this.getAttribute("class") || "";
+      $(this).replaceWith(svg(this.getAttribute("data-icon"), cls));
+    });
+  }
+
+  /** passed | failed | cualquier otro (pending, skipped, todo) → icono coloreado por estado */
+  function statusKind(status) {
+    return status === "passed" || status === "failed" ? status : "skipped";
+  }
+
+  /** Duración legible con unidades: 38 ms, 1.4 s */
+  function duration(ms) {
+    ms = Number(ms);
+    if (!isFinite(ms) || ms < 0) return "";
+    return ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + " s";
+  }
 
   /* atributo y texto: los cinco caracteres */
   function esc(s) {
@@ -36,33 +80,48 @@ window.JestShared = (function () {
     });
   }
 
+  /** Icono de estado de un test, coloreado por CSS (.jest-ico.is-passed…). */
   function icon(status) {
-    return STATUS_ICON[status] || "⏭️";
+    var kind = statusKind(status);
+    return svg(kind, "is-" + kind);
   }
+
+  /* Frames que no son código del usuario: se atenúan en el stack */
+  var INTERNAL_FRAME_RX = /node_modules\/|node:internal|&lt;anonymous&gt;|new Promise \(/; // ya escapado
 
   /**
    * Mensaje de error de Jest → HTML seguro: escapa, enlaza las rutas a su
-   * línea (on-click="openLink" en la vista que lo pinte) y resalta el diff
-   * solo en la cabecera, no en el stack trace.
+   * línea (on-click="openLink" en la vista que lo pinte), resalta el diff
+   * solo en la cabecera y atenúa en el stack los frames de node_modules y
+   * de Node, para que los del código del usuario salten a la vista.
    */
   function formatMessage(text) {
     if (Array.isArray(text)) text = text.join("\n\n");
-    var message = String(text || "").replace(/\\/g, "/").replace(ANSI_RX, "");
-
-    // primero se escapa; los enlaces se apartan en marcadores para que el
-    // resaltado no toque sus atributos
-    message = escText(message);
-    var links = [];
-    message = message.replace(FILE_RX, function (match, file, line) {
-      links.push('<a href="#" class="jest-file-link" on-click="openLink" data-path="' + esc(file) +
-        '" data-line="' + (Number(line) || 1) + '">' + match + "</a>");
-      return "\u0000" + (links.length - 1) + "\u0000";
-    });
+    var message = escText(String(text || "").replace(/\\/g, "/").replace(ANSI_RX, ""));
 
     // cabecera (mensaje + diff) vs stack trace: la primera línea "    at ..."
     var stackAt = message.search(/^\s*at /m);
     var head = stackAt >= 0 ? message.slice(0, stackAt) : message;
     var stack = stackAt >= 0 ? message.slice(stackAt) : "";
+
+    stack = stack.split("\n").map(function (line) {
+      if (!line.trim()) return line;
+      return INTERNAL_FRAME_RX.test(line)
+        ? '<span class="jest-frame is-internal">' + line + "</span>"
+        : '<span class="jest-frame">' + line + "</span>";
+    }).join("\n");
+
+    // los enlaces se apartan en marcadores para que el resaltado no toque sus atributos
+    var links = [];
+    var linkify = function (part) {
+      return part.replace(FILE_RX, function (match, file, line) {
+        links.push('<a href="#" class="jest-file-link" on-click="openLink" data-path="' + esc(file) +
+          '" data-line="' + (Number(line) || 1) + '">' + match + "</a>");
+        return "\u0000" + (links.length - 1) + "\u0000";
+      });
+    };
+    head = linkify(head);
+    stack = linkify(stack);
 
     head = head
       .replace(/"([^"\n]+)":/g, '<span class="jest-json-key">"$1"</span>:')
@@ -115,7 +174,11 @@ window.JestShared = (function () {
     ANSI_RX: ANSI_RX,
     esc: esc,
     escText: escText,
+    svg: svg,
+    paintIcons: paintIcons,
     icon: icon,
+    statusKind: statusKind,
+    duration: duration,
     formatMessage: formatMessage,
     notify: notify,
     send: send,

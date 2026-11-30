@@ -6,6 +6,7 @@ Titan.modules.create({
   scripts: ["jest-shared.js"],
 
   ready: function () {
+    JestShared.paintIcons(this.container);
     return JestShared.watchState((s) => this.render(s));
   },
 
@@ -14,9 +15,11 @@ Titan.modules.create({
     this.cmdLink.text(s.cmd || "");
 
     if (s.status === "loading") {
-      this.summary.html('<div>Status: <span class="jest-running">In progress…</span></div>');
+      this.summary.html(`<span class="footer-stat">${JestShared.svg("loading", "jest-spin")} Running…</span>`);
+    } else if (s.status === "stopped") {
+      this.summary.html(`<span class="footer-stat jest-muted">${JestShared.svg("stop")} Stopped</span>`);
     } else if (s.status === "error") {
-      this.summary.html('<div>Status: <span class="jest-fail">Error</span></div>');
+      this.summary.html(`<span class="footer-stat jest-fail">${JestShared.svg("alert")} Run failed</span>`);
     } else if (s.status === "results" && s.results) {
       this.summary.html(this.summaryHtml(s.results));
     } else {
@@ -24,21 +27,29 @@ Titan.modules.create({
     }
   },
 
+  /** "✕ 2 failed  ✓ 1 passed  ⊘ 1 skipped   4 tests · 1 suite · 0 snapshots · 38 ms" */
   summaryHtml: function (r) {
     const n = (v) => Number(v) || 0;
-    return `
-      <div>
-        <div>Suites: <span class="jest-pass">${n(r.numPassedTestSuites)} passed</span> / <span class="jest-fail">${n(r.numFailedTestSuites)} failed</span></div>
-        <div class="jest-muted">${n(r.numTotalTestSuites)} total</div>
-      </div>
-      <div>
-        <div>Tests: <span class="jest-pass">${n(r.numPassedTests)} passed</span> / <span class="jest-fail">${n(r.numFailedTests)} failed</span></div>
-        <div class="jest-muted">${n(r.numTotalTests)} total</div>
-      </div>
-      <div>
-        <div>Snapshots</div>
-        <div class="jest-muted">${n(r.snapshot && r.snapshot.total)} total</div>
-      </div>`;
+    const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+    const stat = (kind, count, label) =>
+      `<span class="footer-stat">${JestShared.icon(kind)}<span>${count} ${label}</span></span>`;
+
+    const skipped = n(r.numPendingTests) + n(r.numTodoTests);
+    const time = (r.testResults || []).reduce((sum, t) => sum + (n(t.endTime) - n(t.startTime)), 0);
+
+    const parts = [];
+    if (n(r.numFailedTests)) parts.push(stat("failed", n(r.numFailedTests), "failed"));
+    parts.push(stat("passed", n(r.numPassedTests), "passed"));
+    if (skipped) parts.push(stat("skipped", skipped, "skipped"));
+
+    const totals = [
+      plural(n(r.numTotalTests), "test"),
+      plural(n(r.numTotalTestSuites), "suite"),
+      plural(n(r.snapshot && r.snapshot.total), "snapshot"),
+      JestShared.duration(time)
+    ].filter(Boolean).join(" · ");
+
+    return parts.join("") + `<span class="jest-muted">${totals}</span>`;
   },
 
   /* el comando lo arma la extensión: la vista solo pide ejecutarlo */

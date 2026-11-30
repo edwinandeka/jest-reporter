@@ -1,17 +1,29 @@
-<header class="toolbar-head">
-  <h1 class="toolbar-title">Jest Reporter</h1>
-  <span var="fileName" class="toolbar-file"></span>
-</header>
+<header class="toolbar">
+  <div class="toolbar-id">
+    <i data-icon="beaker" class="toolbar-logo"></i>
+    <h1 class="toolbar-title">Jest Reporter</h1>
+    <span var="fileName" class="toolbar-file"></span>
+  </div>
 
-<nav var="actions" class="toolbar-actions jest-hidden">
-  <button var="runBtn" type="button" class="jest-btn jest-btn-primary" on-click="runOrStop" title="Run tests again">
-    ▶ Run Again
-  </button>
-  <button var="failedOnlyBtn" type="button" class="jest-btn" on-click="toggleFailedOnly" aria-pressed="false"
-    title="Show only failed tests">
-    Only failed
-  </button>
-  <div class="toolbar-spacer"></div>
-  <button type="button" class="jest-btn" on-click="openSource" title="Open the file under test">Open File</button>
-  <button type="button" class="jest-btn" on-click="openTest" title="Open the spec file">Open Test</button>
-</nav>
+  <div var="actions" class="toolbar-actions jest-hidden">
+    <button var="runBtn" type="button" class="jest-btn jest-btn-primary toolbar-run" on-click="runOrStop"
+      title="Run tests again">
+      <span var="runIcon" class="toolbar-run-icon"></span><span var="runLabel">Run Again</span>
+    </button>
+
+    <span class="toolbar-sep" aria-hidden="true"></span>
+
+    <button var="failedOnlyBtn" type="button" class="jest-btn jest-btn-ghost" on-click="toggleFailedOnly"
+      aria-pressed="false" aria-label="Only failed" title="Show only failed tests">
+      <i data-icon="filter"></i><span class="toolbar-label">Only failed</span>
+    </button>
+    <button type="button" class="jest-btn jest-btn-ghost" on-click="openSource" aria-label="Open File" title="Open the file under test">
+      <i data-icon="file"></i><span class="toolbar-label">Open File</span>
+    </button>
+    <button type="button" class="jest-btn jest-btn-ghost" on-click="openTest" aria-label="Open Test" title="Open the spec file">
+      <i data-icon="beaker"></i><span class="toolbar-label">Open Test</span>
+    </button>
+  </div>
+
+  <div var="progress" class="toolbar-progress" hidden></div>
+</header>

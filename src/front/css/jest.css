@@ -1,24 +1,58 @@
 /* ============================================================
    Estilos COMPARTIDOS de los componentes containers/app/jest/*.
-   Global a propósito (no se scopea): botones, bloques de código y
-   colores de estado aparecen en varias vistas. Todo con prefijo jest-.
-   El layout de cada componente vive en su propio <view>.css.
+   Global a propósito (no se scopea): botones, iconos, bloques de
+   código y colores de estado aparecen en varias vistas. Todo con
+   prefijo jest-. El layout de cada componente vive en su <view>.css.
+
+   Los controles copian la anatomía de los de VS Code (botón 26px,
+   radio 2px, botón de toolbar transparente, toggle tipo "inputOption")
+   para que el panel se lea como parte del editor y no como una web.
    ============================================================ */
 
 .jest-hidden {
   display: none !important;
 }
 
+/* ── Iconos (SVG de JestShared.svg) ─────────────────────────────── */
+
+.jest-ico {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.jest-ico.is-passed { color: var(--success); }
+.jest-ico.is-failed { color: var(--danger); }
+.jest-ico.is-skipped { color: var(--text-3); }
+
+.jest-spin {
+  animation: jest-spin 1s linear infinite;
+}
+
+@keyframes jest-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jest-spin { animation-duration: 3s; }
+}
+
 /* ── Botones ────────────────────────────────────────────────────── */
 
 .jest-btn {
-  padding: 5px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 2px;
   background: var(--btn-secondary-bg);
   color: var(--btn-secondary-text);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: var(--text-body);
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -50,26 +84,43 @@
   background: var(--danger-hover);
 }
 
-.jest-btn.is-active {
-  border-color: var(--focus-ring-color);
-  background: var(--state-active);
+/* botón de toolbar: transparente hasta el hover, como las acciones de VS Code */
+.jest-btn-ghost {
+  padding: 0 6px;
+  background: transparent;
+  color: var(--text-1);
+}
+
+.jest-btn-ghost:hover {
+  background: var(--toolbar-hover);
+}
+
+.jest-btn-ghost:active {
+  background: var(--toolbar-active);
+}
+
+/* toggle encendido: el mismo tratamiento que "Match Case" en el buscador */
+.jest-btn-ghost[aria-pressed="true"] {
+  border-color: var(--toggle-on-border);
+  background: var(--toggle-on-bg);
+  color: var(--toggle-on-text);
 }
 
 /* ── Bloques de código ──────────────────────────────────────────── */
 
 .jest-pre {
   margin: 0;
-  padding: 12px;
+  padding: 10px 12px;
   max-height: 480px;
   overflow: auto;
   background: var(--code-bg);
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
+  border-radius: 2px;
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  line-height: 1.6;
+  font-size: var(--text-code);
+  line-height: 1.55;
   white-space: pre-wrap;
   word-wrap: break-word;
+  tab-size: 2;
 }
 
 .jest-file-link {
@@ -80,6 +131,13 @@
 .jest-file-link:hover {
   color: var(--text-link-hover);
   text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* stack: lo del usuario a plena tinta, node_modules y Node atenuados */
+.jest-frame.is-internal,
+.jest-frame.is-internal .jest-file-link {
+  color: var(--text-2);
 }
 
 .jest-json-key { color: var(--code-key); }
@@ -89,13 +147,13 @@
 .jest-diff-minus { color: var(--diff-removed); }
 
 .jest-error-word {
-  color: var(--danger);
-  font-weight: 700;
+  color: var(--danger-text);
+  font-weight: 600;
 }
 
 /* ── Texto de estado ────────────────────────────────────────────── */
 
 .jest-muted { color: var(--text-2); }
-.jest-pass { color: var(--success); font-weight: 700; }
-.jest-fail { color: var(--danger); font-weight: 700; }
-.jest-running { color: var(--info); font-weight: 700; }
+.jest-pass { color: var(--success); }
+.jest-fail { color: var(--danger-text); }
+.jest-num { font-variant-numeric: tabular-nums; }

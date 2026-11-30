@@ -22,36 +22,74 @@ Titan.modules.create({
     this.container.toggle(visible);
     if (!visible) return;
 
-    const esc = JestShared.esc;
-    const icon = JestShared.icon;
+    this.list.html((s.results.testResults || []).map((suite) => this.suiteHtml(suite)).join(""));
 
-    this.list.html((s.results.testResults || []).map((suite) => {
-      const cases = suite.assertionResults && suite.assertionResults.length
-        ? suite.assertionResults.map((a) => this.caseHtml(a.status, a.fullName || a.title, a.failureMessages))
-        // suite que no llegó a correr (error de compilación, import roto…): su mensaje como caso
-        : [this.caseHtml(suite.status, suite.name, suite.message)];
-
-      return `
-        <section class="suites-suite is-${esc(suite.status)}">
-          <h3 class="suites-head">${icon(suite.status)} <span>${esc(suite.name)}</span></h3>
-          <ul class="suites-cases">${cases.join("")}</ul>
-        </section>`;
-    }).join(""));
+    // el primer fallo ya abierto: es lo que el usuario vino a leer
+    const first = this.list.find(".suites-case.is-failed").first();
+    if (first.length) this.toggleCase(first.children(".suites-case-head"));
   },
 
-  caseHtml: function (status, name, messages) {
+  suiteHtml: function (suite) {
     const esc = JestShared.esc;
-    const failed = status === "failed";
-    const hasBody = failed && messages && String(messages).length;
-    const a11y = failed ? 'on-keydown="caseKey" role="button" aria-expanded="false" tabindex="0"' : "";
+    const path = String(suite.name || "").replace(/\\/g, "/");
+    const cut = path.lastIndexOf("/");
+    const file = path.slice(cut + 1);
+    const dir = cut > 0 ? path.slice(0, cut) : "";
+
+    const assertions = suite.assertionResults || [];
+    const cases = assertions.length
+      ? assertions.map((a) => this.caseHtml(a.status, a.ancestorTitles, a.title || a.fullName, a.duration, a.failureMessages))
+      // suite que no llegó a correr (error de compilación, import roto…): su mensaje como caso
+      : [this.caseHtml(suite.status, [], "Test suite failed to run", null, suite.message)];
 
     return `
-      <li class="suites-case is-${esc(status)} is-closed">
-        <p class="suites-case-head" on-click="toggleCase" ${a11y}>
-          <span class="suites-arrow" aria-hidden="true">▶</span>
-          <span>${JestShared.icon(status)}</span>
-          <span>${esc(name)}</span>
-        </p>
+      <section class="suites-suite is-${esc(suite.status)}">
+        <h3 class="suites-head" title="${esc(path)}">
+          ${JestShared.icon(suite.status)}
+          <span class="suites-path">
+            <span class="suites-file">${esc(file)}</span>
+            <span class="suites-dir">${esc(dir)}</span>
+          </span>
+          <span class="suites-meta jest-num">${this.suiteMeta(suite, assertions)}</span>
+        </h3>
+        <ul class="suites-cases">${cases.join("")}</ul>
+      </section>`;
+  },
+
+  /** "2 failed · 1 passed · 1 skipped · 38 ms" — solo lo que no es cero */
+  suiteMeta: function (suite, assertions) {
+    const count = (kind) => assertions.filter((a) => JestShared.statusKind(a.status) === kind).length;
+    const parts = [];
+    const failed = count("failed");
+    const passed = count("passed");
+    const skipped = count("skipped");
+    if (failed) parts.push(`<span class="jest-fail">${failed} failed</span>`);
+    if (passed) parts.push(`${passed} passed`);
+    if (skipped) parts.push(`${skipped} skipped`);
+    const time = JestShared.duration(suite.endTime - suite.startTime);
+    if (time) parts.push(time);
+    return parts.join(" · ");
+  },
+
+  caseHtml: function (status, ancestors, title, duration, messages) {
+    const esc = JestShared.esc;
+    const kind = JestShared.statusKind(status);
+    const failed = kind === "failed";
+    const hasBody = failed && messages && String(messages).length;
+    const a11y = failed ? 'on-keydown="caseKey" role="button" aria-expanded="false" tabindex="0"' : "";
+    const path = (ancestors || []).length
+      ? `<span class="suites-ancestors">${ancestors.map(esc).join(" › ")} › </span>`
+      : "";
+    const time = duration ? JestShared.duration(duration) : "";
+
+    return `
+      <li class="suites-case is-${kind} is-closed">
+        <div class="suites-case-head" on-click="toggleCase" ${a11y}>
+          ${JestShared.svg("chevron", "suites-arrow")}
+          ${JestShared.icon(status)}
+          <span class="suites-name">${path}${esc(title)}</span>
+          ${time ? `<span class="suites-time jest-num">${time}</span>` : ""}
+        </div>
         ${hasBody ? `<div class="suites-case-body"><pre class="jest-pre">${JestShared.formatMessage(messages)}</pre></div>` : ""}
       </li>`;
   },

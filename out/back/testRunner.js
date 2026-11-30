@@ -648,7 +648,7 @@ Contenido recibido: ${jsonString.substring(0, 200)}...`;
             console.log('⏹️ Deteniendo pruebas...');
             this.currentJestProcess.kill('SIGTERM');
             this.currentJestProcess = null;
-            this.showError('Tests stopped by user');
+            this.setViewState({ ...this.viewState, status: 'stopped', results: undefined, message: undefined });
             vscode.window.showInformationMessage('Tests stopped');
         }
         else {

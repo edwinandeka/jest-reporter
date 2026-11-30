@@ -1,33 +1,48 @@
-.footer-bar {
+.footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 24px;
-  padding: 10px 16px;
+  gap: 6px 24px;
+  min-height: 36px;
+  padding: 4px 16px;
   background: var(--surface-1);
-  border-top: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border);
   font-size: var(--text-sm);
 }
 
 .footer-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.footer-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.footer-stat .jest-ico {
+  width: 14px;
+  height: 14px;
 }
 
 .footer-cmd {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  max-width: 100%;
 }
 
 .footer-cmd-link {
   overflow: hidden;
-  color: var(--text-link);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -36,8 +51,11 @@
 .footer-cmd-link:hover {
   color: var(--text-link-hover);
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.footer-play {
-  padding: 4px 10px;
+@media (max-width: 560px) {
+  .footer-label {
+    display: none;
+  }
 }

@@ -1,64 +1,76 @@
-.suites-suite {
-  margin-top: 16px;
+.suites-suite + .suites-suite {
+  margin-top: 20px;
 }
 
 .suites-head {
-  margin: 0 0 6px;
-  padding: 8px 12px;
-  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--border);
   font-size: var(--text-body);
+  font-weight: 400;
+}
+
+.suites-path {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.suites-file {
+  flex: none;
   font-weight: 600;
-  word-break: break-all;
+}
+
+.suites-dir {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;   /* si no cabe, se corta el principio: la carpeta más cercana queda visible */
+  text-align: left;
+}
+
+.suites-meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
 }
 
 .suites-cases {
   list-style: none;
   margin: 0;
-  padding: 0;
-}
-
-.suites-case {
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 2px 0 0;
 }
 
 .suites-case-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 30px;
+  gap: 6px;
+  min-height: 26px;
   margin: 0;
-  padding: 2px 12px;
-  border-left: 3px solid transparent;
-  user-select: none;
+  padding: 2px 8px;
+  border-radius: 2px;
 }
 
-.suites-case.is-passed .suites-case-head {
-  background: var(--success-soft);
-  border-left-color: var(--success);
+.suites-case-head:hover {
+  background: var(--row-hover);
 }
 
-.suites-case.is-failed .suites-case-head {
-  background: var(--danger-soft);
-  border-left-color: var(--danger);
+.suites-case.is-failed > .suites-case-head {
   cursor: pointer;
 }
 
-.suites-case.is-failed .suites-case-head:hover {
-  background: color-mix(in srgb, var(--danger) 20%, transparent);
-}
-
-.suites-case-head:focus-visible {
-  outline: 1px solid var(--focus-ring-color);
-  outline-offset: -1px;
-}
-
 .suites-arrow {
-  width: 12px;
   color: var(--text-2);
-  font-size: var(--text-xs);
   transform: rotate(90deg);
-  transition: transform .15s ease;
+  transition: transform .12s ease-out;
 }
 
 .suites-case.is-closed .suites-arrow {
@@ -69,8 +81,30 @@
   visibility: hidden;
 }
 
+.suites-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.suites-ancestors {
+  color: var(--text-2);
+}
+
+.suites-case.is-skipped .suites-name {
+  color: var(--text-2);
+}
+
+.suites-time {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+/* el cuerpo arranca donde empieza el nombre: flecha 16 + gap 6 + icono 16 + gap 6 + padding 8 */
 .suites-case-body {
-  padding: 8px 12px 12px 36px;
+  padding: 4px 8px 12px 52px;
 }
 
 .suites-case.is-closed .suites-case-body {
@@ -81,4 +115,13 @@
 .is-failed-only .suites-case:not(.is-failed),
 .is-failed-only .suites-suite:not(.is-failed) {
   display: none;
+}
+
+/* angosto: el código gana el ancho que se llevaba la sangría */
+@media (max-width: 560px) {
+  .suites-case-body { padding-left: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suites-arrow { transition: none; }
 }

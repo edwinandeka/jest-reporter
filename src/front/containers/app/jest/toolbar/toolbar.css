@@ -1,39 +1,103 @@
-.toolbar-head {
+.toolbar {
+  position: relative;
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 10px 16px;
-  background: var(--surface-1);
-  border-bottom: 1px solid var(--border-strong);
-}
-
-.toolbar-title {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-
-.toolbar-title::before {
-  content: "⚡ ";
-}
-
-.toolbar-file {
-  overflow: hidden;
-  color: var(--text-2);
-  font-size: var(--text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.toolbar-actions {
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 44px;
   padding: 8px 16px;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
 }
 
-.toolbar-spacer {
-  flex: 1;
+.toolbar-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbar-logo {
+  color: var(--text-2);
+}
+
+.toolbar-title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.toolbar-file {
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbar-file:not(:empty)::before {
+  content: "—";
+  margin-right: 8px;
+  color: var(--text-3);
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar-run {
+  min-width: 108px;
+}
+
+.toolbar-run-icon {
+  display: inline-flex;
+}
+
+.toolbar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+/* progreso indeterminado de VS Code: 2px pegados al borde inferior */
+.toolbar-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+}
+
+.toolbar-progress::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: var(--progress);
+  animation: toolbar-progress 1.6s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+
+@keyframes toolbar-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar-progress::before {
+    width: 100%;
+    animation: none;
+    opacity: .6;
+  }
+}
+
+/* angosto (panel lateral, editor dividido): solo iconos; el nombre queda en title */
+@media (max-width: 560px) {
+  .toolbar-label {
+    display: none;
+  }
 }
