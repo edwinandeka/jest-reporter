@@ -8,7 +8,8 @@
  *   toolbar  título, archivo, Run/Stop, Only failed, Open File/Test
  *   status   vacío / ejecutando / error         ┐ comparten el centro:
  *   suites   suites y casos                     │ cada uno se oculta solo
- *   output   "Full Test Output"                 ┘ según el estado
+ *   coverage tabla de cobertura (modo Coverage)    │ según el estado
+ *   output   "Full Test Output"                 ┘
  *   footer   resumen + comando
  */
 Titan.modules.create({
@@ -19,6 +20,7 @@ Titan.modules.create({
       Titan.view("app", "jest", "toolbar", this.toolbarSlot),
       Titan.view("app", "jest", "status", this.statusSlot),
       Titan.view("app", "jest", "suites", this.suitesSlot),
+      Titan.view("app", "jest", "coverage", this.coverageSlot),
       Titan.view("app", "jest", "output", this.outputSlot),
       Titan.view("app", "jest", "footer", this.footerSlot)
     ]);

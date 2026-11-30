@@ -40,12 +40,14 @@ exports.TestRunner = void 0;
 const vscode = __importStar(require("vscode"));
 const path = __importStar(require("path"));
 const child_process_1 = require("child_process");
+const os = __importStar(require("os"));
 const fs = __importStar(require("fs"));
 const state_1 = __importDefault(require("./state"));
 const backend_1 = require("./backend");
 const titanWebview_1 = require("./titan/titanWebview");
 const testDiscovery_1 = require("./testDiscovery");
 const jestResults_1 = require("./jestResults");
+const coverage_1 = require("./coverage");
 /**
  * Clase que maneja la ejecución de pruebas Jest en VS Code.
  * Se encarga de ejecutar Jest, procesar los resultados y actualizar la UI.
@@ -62,6 +64,12 @@ class TestRunner {
         /** Última ejecución, para "Run Again" */
         this.lastRun = null;
         this.currentJestProcess = null;
+        this.currentDebugSession = null;
+        /** Número de la ejecución vigente: una que termina tarde no pisa a la nueva */
+        this.runSeq = 0;
+        this.profiles = {};
+        /** Detalle de cobertura por archivo (uri → datos), para loadDetailedCoverage */
+        this.coverageDetails = new Map();
         this.controller = controller;
         this.context = context;
     }
@@ -70,7 +78,11 @@ class TestRunner {
      * Este método debe llamarse UNA SOLA VEZ durante la activación de la extensión.
      */
     registerRunProfile() {
-        this.controller.createRunProfile('Jest Reporter', vscode.TestRunProfileKind.Run, (request, token) => this.runTestsRequest(request, token), true);
+        this.profiles.run = this.controller.createRunProfile('Jest Reporter', vscode.TestRunProfileKind.Run, (request, token) => this.runTestsRequest(request, token, 'run'), true);
+        this.profiles.debug = this.controller.createRunProfile('Jest Reporter: Debug', vscode.TestRunProfileKind.Debug, (request, token) => this.runTestsRequest(request, token, 'debug'), true);
+        const coverage = this.controller.createRunProfile('Jest Reporter: Coverage', vscode.TestRunProfileKind.Coverage, (request, token) => this.runTestsRequest(request, token, 'coverage'), true);
+        coverage.loadDetailedCoverage = async (_run, fileCoverage) => this.loadDetailedCoverage(fileCoverage);
+        this.profiles.coverage = coverage;
     }
     /**
      * Abre un panel webview para mostrar los resultados de las pruebas.
@@ -86,11 +98,13 @@ class TestRunner {
         });
         // Rutas que la vista llama con WebService.emit(ruta, datos)
         panel.on('jest/state', () => ({ StatusResult: 'OK', state: this.viewState }));
-        panel.on('jest/run-again', () => {
+        // Run Again / Debug / Coverage desde la vista: lo mismo que la última vez, en el modo pedido
+        panel.on('jest/run-again', (data) => {
             if (!this.lastRun) {
                 return { StatusResult: 'FAILURE', ErrorMessage: 'There is no previous run to repeat' };
             }
-            void this.runTests(this.lastRun.targets, this.lastRun.fullName, this.lastRun.isDescribe);
+            const mode = data?.mode === 'debug' || data?.mode === 'coverage' ? data.mode : 'run';
+            void this.runTests(this.lastRun.targets, this.lastRun.fullName, this.lastRun.isDescribe, mode);
             return undefined;
         });
         panel.on('jest/stop', () => {
@@ -160,7 +174,7 @@ class TestRunner {
      * @param request - La solicitud de ejecución.
      * @param token - Cancelación: el ■ del panel Testing detiene Jest.
      */
-    runTestsRequest(request, token) {
+    runTestsRequest(request, token, mode = 'run') {
         const include = request.include ? [...request.include] : this.topLevelItems();
         if (include.length === 0) {
             return;
@@ -169,11 +183,11 @@ class TestRunner {
         // un único describe/test: su archivo filtrado con -t; si no, los archivos completos
         if (include.length === 1 && include[0].id.includes('##')) {
             const [file, fullName] = (0, testDiscovery_1.splitTestItemId)(include[0].id);
-            void this.runTests([file], fullName, testDiscovery_1.describeItemIds.has(include[0].id));
+            void this.runTests([file], fullName, testDiscovery_1.describeItemIds.has(include[0].id), mode);
             return;
         }
         const files = Array.from(new Set(include.map((item) => (0, testDiscovery_1.splitTestItemId)(item.id)[0])));
-        void this.runTests(files);
+        void this.runTests(files, undefined, false, mode);
     }
     topLevelItems() {
         const items = [];
@@ -185,13 +199,15 @@ class TestRunner {
      * @param targets - Archivos .spec.ts y/o carpetas.
      * @param fullName - Nombre completo de un describe o test para filtrar con -t (opcional).
      * @param isDescribe - true si fullName es un describe (abarca a sus hijos).
+     * @param mode - run: normal; debug: bajo el depurador de Node; coverage: con --coverage.
      */
-    async runTests(targets, fullName, isDescribe = false) {
+    async runTests(targets, fullName, isDescribe = false, mode = 'run') {
         targets = targets.map((target) => (0, testDiscovery_1.specKey)(target));
         if (targets.length === 0) {
             return;
         }
         this.lastRun = { targets, fullName, isDescribe };
+        const seq = ++this.runSeq;
         const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
         const isFolder = (target) => fs.existsSync(target) && fs.statSync(target).isDirectory();
         // Items del panel Testing que abarca esta ejecución (se descubren si hacía falta)
@@ -203,8 +219,14 @@ class TestRunner {
             ? findChild(fileItems[0], (0, testDiscovery_1.testItemId)(fileItems[0].id, fullName))
             : undefined;
         const scopeItems = scoped ? [scoped] : fileItems;
+        // solo se actualizan los tests que entran en esta ejecución: con -t, Jest
+        // reporta los filtrados como "pending" y no deben quedar como omitidos
+        const inScopeMap = new Map();
+        scopeItems.forEach((item) => collectItems(item, inScopeMap));
+        const inScope = new Set(inScopeMap.keys());
         await vscode.commands.executeCommand('workbench.view.extension.test');
-        const run = this.controller.createTestRun(new vscode.TestRunRequest(scopeItems));
+        // la ejecución se asocia a su perfil: VS Code le pide a ESE perfil el detalle de cobertura
+        const run = this.controller.createTestRun(new vscode.TestRunRequest(scopeItems, undefined, this.profiles[mode]));
         scopeItems.forEach((item) => markStarted(run, item));
         // Panel de resultados
         const single = targets.length === 1;
@@ -216,27 +238,70 @@ class TestRunner {
             this.panel.title = `Jest-R ${label}`;
         }
         const jest = workspaceRoot ? (0, jestResults_1.findJest)(targets[0], workspaceRoot) : null;
-        const jestArgs = ['--json', '--verbose', '--testLocationInResults', ...targets.map(toJestPath)];
-        if (fullName) {
-            jestArgs.push('-t', (0, jestResults_1.testNamePattern)(fullName, isDescribe));
+        const pattern = fullName ? (0, jestResults_1.testNamePattern)(fullName, isDescribe) : undefined;
+        const modeArgs = mode === 'debug' ? ['--runInBand'] : mode === 'coverage' ? ['--coverage'] : [];
+        const jestArgs = ['--json', '--testLocationInResults', ...modeArgs, ...targets.map(toJestPath)];
+        if (mode !== 'debug') {
+            jestArgs.unshift('--verbose');
+        }
+        if (pattern) {
+            jestArgs.push('-t', pattern);
+        }
+        let coverageDir;
+        if (mode === 'coverage') {
+            // carpeta temporal: el reporte no ensucia el proyecto del usuario
+            coverageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jest-reporter-coverage-'));
+            jestArgs.push('--coverageReporters=json', `--coverageDirectory=${coverageDir}`);
         }
         const cmdTargets = targets.map((target) => toJestPath(path.relative(jest?.root ?? workspaceRoot ?? '', target) || '.'));
-        const cmd = ['npx jest', ...cmdTargets.map(jestResults_1.quoteArg), ...(fullName ? ['-t', (0, jestResults_1.quoteArg)((0, jestResults_1.testNamePattern)(fullName, isDescribe))] : [])].join(' ');
+        const cmd = ['npx jest', ...modeArgs, ...cmdTargets.map(jestResults_1.quoteArg), ...(pattern ? ['-t', (0, jestResults_1.quoteArg)(pattern)] : [])].join(' ');
         this.lastCwd = jest?.root ?? workspaceRoot;
         this.setViewState({
             status: 'loading',
+            mode,
             filename: label,
             // Open File / Open Test solo tienen sentido con un único spec
             filePath: single && targets[0].endsWith('.spec.ts') ? targets[0] : undefined,
             title: fullName,
             cmd,
         });
+        const fail = (reason, notify) => {
+            if (notify) {
+                void vscode.window.showErrorMessage(`Jest Reporter: ${notify}`);
+            }
+            scopeItems.forEach((item) => run.errored(item, new vscode.TestMessage(reason)));
+            this.showError(reason);
+            removeDir(coverageDir);
+            run.end();
+        };
         if (!jest) {
             run.appendOutput('Jest is not installed.\r\n');
-            void vscode.window.showErrorMessage('Jest Reporter: Jest was not found in node_modules. Run "npm install" in the project.');
-            scopeItems.forEach((item) => run.errored(item, new vscode.TestMessage('Jest was not found in node_modules.')));
+            fail('Jest was not found in node_modules.\nRun "npm install" in the project and try again.', 'Jest was not found in node_modules. Run "npm install" in the project.');
+            return;
+        }
+        /** Fin común de los tres modos: resultados, cobertura y cierre de la ejecución. */
+        const finish = (output, outputError) => {
+            if (seq !== this.runSeq || this.viewState.status === 'stopped') {
+                // detenida o reemplazada por otra ejecución: su salida ya no es la que la UI muestra
+                removeDir(coverageDir);
+                run.end();
+                return;
+            }
+            if (this.panel === null) {
+                this.openWebview(label);
+            }
+            const coverage = coverageDir ? readCoverage(coverageDir) : [];
+            removeDir(coverageDir);
+            // Que los tests fallen (exit 1) es normal: el error real es no tener resultados
+            if (!this.processJestResults(run, output, outputError, inScope, coverageDir ? coverage : undefined)) {
+                const reason = (0, jestResults_1.stripAnsi)(outputError).trim() || 'Jest did not return results.';
+                scopeItems.forEach((item) => run.errored(item, new vscode.TestMessage(reason)));
+            }
+            this.publishCoverage(run, coverage);
             run.end();
-            this.showError('Jest was not found in node_modules.\nRun "npm install" in the project and try again.');
+        };
+        if (mode === 'debug') {
+            await this.debugJest(run, jest, jestArgs, seq, finish, fail);
             return;
         }
         /* Sin shell: node + jest.js recibe los argumentos tal cual (un título
@@ -256,43 +321,111 @@ class TestRunner {
             run.appendOutput(data.toString().replace(/\r?\n/g, '\r\n'));
         });
         jestProcess.on('close', () => {
-            // Detenido por el usuario o reemplazado por otra ejecución: su salida
-            // ya no es la que la UI está mostrando, no debe pisarla.
-            if (this.currentJestProcess !== jestProcess) {
-                run.end();
-                return;
+            if (this.currentJestProcess === jestProcess) {
+                this.currentJestProcess = null;
             }
-            this.currentJestProcess = null;
-            if (this.panel === null) {
-                this.openWebview(label);
-            }
-            // Que los tests fallen (exit 1) es normal: el error real es no tener resultados
-            // solo se actualizan los tests que entraron en esta ejecución: con -t, Jest
-            // reporta los filtrados como "pending" y no deben quedar como omitidos
-            const inScope = new Map();
-            scopeItems.forEach((item) => collectItems(item, inScope));
-            if (!this.processJestResults(run, output, outputError, new Set(inScope.keys()))) {
-                const reason = (0, jestResults_1.stripAnsi)(outputError).trim() || 'Jest did not return results.';
-                scopeItems.forEach((item) => run.errored(item, new vscode.TestMessage(reason)));
-            }
-            run.end();
+            finish(output, outputError);
         });
         jestProcess.on('error', (error) => {
             if (this.currentJestProcess !== jestProcess) {
                 return;
             }
             this.currentJestProcess = null;
-            void vscode.window.showErrorMessage(`Jest Reporter: could not start Jest: ${error.message}`);
-            scopeItems.forEach((item) => run.errored(item, new vscode.TestMessage(error.message)));
-            this.showError(`Could not start Jest:\n${error.message}`);
-            run.end();
+            fail(`Could not start Jest:\n${error.message}`, `could not start Jest: ${error.message}`);
         });
+    }
+    /**
+     * Modo debug: Jest bajo el depurador de Node (--runInBand: un solo proceso,
+     * los breakpoints se respetan), enlazado a la ejecución del panel Testing.
+     * El depurador es dueño del proceso, así que los resultados se leen de
+     * --outputFile cuando la sesión termina.
+     */
+    async debugJest(run, jest, jestArgs, seq, finish, fail) {
+        if (!jest.script) {
+            fail('Debugging needs node_modules/jest/bin/jest.js, which was not found.');
+            return;
+        }
+        const id = `jest-reporter-${Date.now()}-${seq}`;
+        const outFile = path.join(os.tmpdir(), `${id}.json`);
+        const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(jest.root)) ?? vscode.workspace.workspaceFolders?.[0];
+        const config = {
+            type: 'node',
+            request: 'launch',
+            name: 'Jest Reporter: Debug',
+            program: jest.script,
+            args: [...jestArgs, `--outputFile=${outFile}`],
+            cwd: jest.root,
+            console: 'integratedTerminal',
+            internalConsoleOptions: 'neverOpen',
+            skipFiles: ['<node_internals>/**'],
+            jestReporterId: id, // para reconocer la sesión al terminar
+        };
+        const disposables = [];
+        const ended = new Promise((resolve) => {
+            disposables.push(vscode.debug.onDidStartDebugSession((session) => {
+                if (session.configuration.jestReporterId === id && !session.parentSession) {
+                    this.currentDebugSession = session;
+                }
+            }));
+            disposables.push(vscode.debug.onDidTerminateDebugSession((session) => {
+                if (session.configuration.jestReporterId === id && !session.parentSession) {
+                    resolve();
+                }
+            }));
+        });
+        const started = await vscode.debug.startDebugging(folder, config, { testRun: run });
+        if (!started) {
+            disposables.forEach((d) => d.dispose());
+            fail('The debugger could not start. Check that the JavaScript debugger is enabled in VS Code.');
+            return;
+        }
+        await ended;
+        disposables.forEach((d) => d.dispose());
+        this.currentDebugSession = null;
+        let output = '';
+        try {
+            output = fs.readFileSync(outFile, 'utf8');
+        }
+        catch {
+            output = '';
+        }
+        fs.rmSync(outFile, { force: true });
+        finish(output, output ? '' : 'The debug session ended before Jest reported results.');
+    }
+    /** Resumen para la vista: rutas relativas a donde corrió Jest, sin el detalle por línea. */
+    coverageView(files) {
+        const strip = ({ path: filePath, details: _details, ...counts }) => ({
+            path: filePath,
+            relative: toJestPath(path.relative(this.lastCwd ?? '', filePath)),
+            ...counts,
+        });
+        return { files: files.map(strip), totals: (0, coverage_1.totals)(files) };
+    }
+    /** Cobertura al panel Testing de VS Code (resaltado en el editor y vista Test Coverage). */
+    publishCoverage(run, files) {
+        for (const file of files) {
+            const uri = vscode.Uri.file(file.path);
+            const count = (c) => new vscode.TestCoverageCount(c.covered, c.total);
+            run.addCoverage(new vscode.FileCoverage(uri, count(file.statements), count(file.branches), count(file.functions)));
+            this.coverageDetails.set(uri.toString(), file);
+        }
+    }
+    /** Detalle por línea que VS Code pide al abrir un archivo con la cobertura activa. */
+    loadDetailedCoverage(fileCoverage) {
+        const file = this.coverageDetails.get(fileCoverage.uri.toString());
+        if (!file) {
+            return [];
+        }
+        const range = (s) => new vscode.Range(new vscode.Position(s.line, s.column), new vscode.Position(s.endLine, s.endColumn));
+        const statements = file.details.statements.map((st) => new vscode.StatementCoverage(st.count, range(st), st.branches.map((b) => new vscode.BranchCoverage(b.count, range(b)))));
+        const declarations = file.details.functions.map((fn) => new vscode.DeclarationCoverage(fn.name || '(anonymous)', fn.count, range(fn)));
+        return [...statements, ...declarations];
     }
     /**
      * Lee el JSON de Jest, lo manda a la vista y marca cada test en el panel Testing.
      * @returns false si no hubo resultados que leer (la vista ya muestra el error).
      */
-    processJestResults(run, output, outputError, inScope) {
+    processJestResults(run, output, outputError, inScope, coverage) {
         const index = output.indexOf('{');
         let results = null;
         if (index >= 0) {
@@ -314,7 +447,12 @@ class TestRunner {
                 assertion.failureMessages = (0, jestResults_1.dedupeMessages)(assertion.failureMessages);
             });
         });
-        this.setViewState({ ...this.viewState, status: 'results', results });
+        this.setViewState({
+            ...this.viewState,
+            status: 'results',
+            results,
+            coverage: coverage ? this.coverageView(coverage) : undefined,
+        });
         state_1.default.setTestResults(results);
         this.markResults(run, results, inScope);
         return true;
@@ -547,8 +685,14 @@ class TestRunner {
         if (this.currentJestProcess) {
             this.currentJestProcess.kill();
             this.currentJestProcess = null;
-            this.setViewState({ ...this.viewState, status: 'stopped', results: undefined, message: undefined });
         }
+        else if (this.currentDebugSession) {
+            void vscode.debug.stopDebugging(this.currentDebugSession);
+        }
+        else {
+            return;
+        }
+        this.setViewState({ ...this.viewState, status: 'stopped', results: undefined, coverage: undefined, message: undefined });
     }
     /**
      * Ejecuta un comando en la terminal integrada de VS Code.
@@ -592,5 +736,19 @@ function collectItems(root, into) {
 function markStarted(run, root) {
     run.started(root);
     root.children.forEach((child) => markStarted(run, child));
+}
+/** coverage-final.json de una carpeta temporal → datos de cobertura ([] si no hay). */
+function readCoverage(dir) {
+    try {
+        return (0, coverage_1.parseIstanbul)(JSON.parse(fs.readFileSync(path.join(dir, 'coverage-final.json'), 'utf8')));
+    }
+    catch {
+        return [];
+    }
+}
+function removeDir(dir) {
+    if (dir) {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 }
 //# sourceMappingURL=testRunner.js.map

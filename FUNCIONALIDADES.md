@@ -8,7 +8,7 @@ Inventario de lo que hace la extensión después de migrar el webview a **Titan 
 - ✨ **Mejorada**: funcionaba, pero se amplió; quedó verificada.
 
 **Cómo se verificó**
-- **Unit:** `npm test` (53 pruebas en `test/unit/`). Usan un `vscode` simulado y **ejecutan Jest de verdad** sobre `test/unit/fixtures/project`.
+- **Unit:** `npm test` (64 pruebas en `test/unit/`). Usan un `vscode` simulado y **ejecutan Jest de verdad** sobre `test/unit/fixtures/project`.
 - **Navegador:** la vista Titan montada con un host simulado y resultados reales de Jest, revisada con scripts y capturas en ancho normal, angosto, tema oscuro y tema claro.
 - Falta una pasada manual con F5 dentro de VS Code.
 
@@ -52,6 +52,18 @@ Inventario de lo que hace la extensión después de migrar el webview a **Titan 
 | — | La limpieza de mensajes ya no altera los diffs | 🔧 | Unit | Antes borraba líneas repetidas **dentro** del diff (por ejemplo, dos `"a",` en un arreglo) |
 | 11 | Si Jest no está instalado: aviso en VS Code y en el panel, con la solución | ✅ | Unit | |
 
+### Perfiles Debug y Coverage
+
+En el panel Testing, cada test, describe o archivo tiene tres acciones: **Run**, **Debug** y **Run with Coverage**. Las tres están también en el margen del editor.
+
+| # | Funcionalidad | Estado | Cómo | Notas |
+|---|---|---|---|---|
+| 54 | Perfil **Jest Reporter: Debug** | ✨ | Unit (Jest real) | Lanza Jest con `--runInBand` bajo el depurador de Node (los breakpoints se respetan) y enlaza la sesión a la ejecución del panel Testing. El depurador es dueño del proceso, así que los resultados se leen de `--outputFile` al terminar la sesión |
+| 55 | Stop durante el debug cierra la sesión y muestra "Run stopped" | ✨ | Unit | También desde el ■ del panel Testing |
+| 56 | Perfil **Jest Reporter: Coverage** | ✨ | Unit (Jest real) | `--coverage` con reporte JSON de Istanbul en una **carpeta temporal**: no deja `coverage/` en el proyecto. Respeta `-t`: con un solo test se mide solo lo que ese test ejecuta |
+| 57 | Cobertura en VS Code: resaltado línea por línea en el editor, ramas y funciones, y la vista Test Coverage | ✨ | Unit | Se publica con `run.addCoverage` y el detalle se entrega cuando VS Code lo pide (`loadDetailedCoverage`) |
+| 58 | Los tests se siguen marcando como pasados o fallidos en Debug y en Coverage | ✨ | Unit (Jest real) | |
+
 ---
 
 ## 2. Panel de resultados (componentes Titan `app/jest/*`)
@@ -65,16 +77,18 @@ index      página: arma el layout y monta los demás (no pinta nada)
 ├── toolbar   título, archivo, Run/Stop, Only failed, Open File/Test, progreso
 ├── status    vacío / ejecutando / detenido / error   ┐ comparten el centro:
 ├── suites    suites y casos                          │ cada uno se muestra u oculta
-├── output    "Full Test Output" (plegado)            ┘ solo según el estado
+├── coverage  tabla de cobertura (modo Coverage)      │ solo según el estado
+├── output    "Full Test Output" (plegado)            ┘
 └── footer    resumen + comando
 ```
 
 | Componente | Visible cuando | Rutas que usa |
 |---|---|---|
 | `index` | Siempre | Ninguna |
-| `toolbar` | Siempre (las acciones, fuera de `idle`) | `jest/run-again`, `jest/stop`, `jest/open-source`, `jest/open-test` |
+| `toolbar` | Siempre (las acciones, fuera de `idle`) | `jest/run-again` (con `mode`), `jest/stop`, `jest/open-source`, `jest/open-test` |
 | `status` | `idle`, `loading`, `stopped`, `error` | Ninguna |
 | `suites` | `results` | `jest/open-file` |
+| `coverage` | `results` de una ejecución con Coverage | `jest/open-file` |
 | `output` | `results` con salida en stderr | Ninguna |
 | `footer` | Hay comando (cualquier estado menos `idle`) | `jest/run-in-terminal` |
 
@@ -92,7 +106,7 @@ index      página: arma el layout y monta los demás (no pinta nada)
 | # | Estado | Qué muestra | Estado | Cómo |
 |---|---|---|---|---|
 | 12 | Inicial | "No results yet" con instrucciones para empezar | ✨ | Navegador |
-| 13 | En ejecución | Archivo › test, barra de progreso bajo el toolbar y "Running…" en el pie | ✨ | Navegador |
+| 13 | En ejecución | Archivo › test, barra de progreso bajo el toolbar y "Running…" en el pie. En Debug: "Debugging tests…" con una pista; en Coverage: "Running tests with coverage…" | ✨ | Navegador |
 | 14 | Resultados | Suites y casos | ✅ | Navegador |
 | 15 | Error | "The tests could not run", el mensaje **como texto** (no como HTML) y cómo recuperarse | 🔧 | Navegador (prueba con un `<img onerror>`) |
 | — | Detenido | "Run stopped" | ✨ | Unit + Navegador | Nuevo. Antes Stop se mostraba como error |
@@ -107,6 +121,7 @@ index      página: arma el layout y monta los demás (no pinta nada)
 | 19 | **Only failed** (toggle): oculta lo que pasó; se recuerda al reabrir | ✅ | Navegador |
 | 20 | **Open File**: abre el `.ts` probado (avisa si no existe) | ✅ | Unit + Navegador |
 | 21 | **Open Test**: abre el `.spec.ts`. Con una carpeta o varios archivos explica por qué no aplica | ✨ | Unit + Navegador |
+| 59 | **Debug** y **Coverage**: repiten la última ejecución en ese modo. Se deshabilitan mientras algo corre | ✨ | Unit + Navegador |
 
 ### Lista de resultados
 
@@ -121,11 +136,21 @@ index      página: arma el layout y monta los demás (no pinta nada)
 | — | En el stack, tu código resaltado y node_modules / Node atenuados | ✨ | Navegador | Se corrigió que `Object.<anonymous>` (tu código) se atenuara |
 | 28 | **Full Test Output** plegado, con su número de líneas | ✨ | Navegador |
 
+### Cobertura (componente `coverage`)
+
+| # | Funcionalidad | Estado | Cómo |
+|---|---|---|---|
+| 60 | Tabla por archivo: Statements, Branches, Functions y Lines, con porcentaje y una barra fina | ✨ | Navegador (cobertura real) |
+| 61 | Color por umbral: verde ≥80%, ámbar ≥50%, rojo menor; "—" si no hay nada que medir (por ejemplo, un archivo sin ramas) | ✨ | Navegador |
+| 62 | Fila "All files" con los totales cuando hay más de un archivo | ✨ | Navegador |
+| 63 | Cada archivo es un enlace que lo abre en el editor (ahí VS Code pinta la cobertura por línea) | ✨ | Navegador |
+| 64 | En ancho angosto quedan Statements y Lines, sin desbordar la página | ✨ | Navegador |
+
 ### Pie
 
 | # | Funcionalidad | Estado | Cómo |
 |---|---|---|---|
-| 29 | Resumen: fallidos, pasados, omitidos, tests, suites, snapshots y duración total | ✨ | Navegador |
+| 29 | Resumen: fallidos, pasados, omitidos, tests, suites, snapshots y duración total; con Coverage, "Lines NN%" coloreado por umbral | ✨ | Navegador |
 | 30 | Comando equivalente (`npx jest <ruta> -t "<patrón>"`), que funciona en bash y en PowerShell | 🔧 | Unit |
 | 31 | **Run in Terminal** lo ejecuta en la carpeta del proyecto donde corrió Jest | ✨ | Unit + Navegador |
 
@@ -142,7 +167,7 @@ index      página: arma el layout y monta los demás (no pinta nada)
 |---|---|---|
 | `jest/state` | vista → extensión | Pide el estado actual al montarse |
 | `jest/state` | extensión → vista | Envía el nuevo estado cada vez que cambia (`idle`, `loading`, `results`, `stopped`, `error`) |
-| `jest/run-again` | vista → extensión | Repite la última ejecución |
+| `jest/run-again` | vista → extensión | Repite la última ejecución; `{ mode: 'debug' | 'coverage' }` la repite en ese modo |
 | `jest/stop` | vista → extensión | Detiene Jest |
 | `jest/open-file` | vista → extensión | Abre `{ path, line }` |
 | `jest/open-source` | vista → extensión | Abre el `.ts` probado |
@@ -225,7 +250,7 @@ WebService.on('jest/state', (state) => this.render(state));
 ## Pruebas
 
 ```bash
-npm test        # compila, lint y 53 pruebas unitarias (Jest real sobre test/unit/fixtures/project)
+npm test        # compila, lint y 64 pruebas unitarias (Jest real sobre test/unit/fixtures/project)
 ```
 
 | Archivo | Cubre |
@@ -235,6 +260,7 @@ npm test        # compila, lint y 53 pruebas unitarias (Jest real sobre test/uni
 | `test/unit/jestResults.test.js` | Patrón `-t`, búsqueda de Jest (monorepo), mensajes, línea del fallo, diff |
 | `test/unit/runner.test.js` | 8–11, carpeta, 17, 18, 20, 27, 31 (con Jest real) |
 | `test/unit/titanWebview.test.js` | 34–44 |
+| `test/unit/profiles.test.js` | 54–59: perfiles registrados, Coverage con Jest real (API de VS Code, detalle por línea, sin carpeta `coverage/` en el proyecto), Debug con Jest real (configuración, enlace a la ejecución, resultados vía `--outputFile`, Stop) y lector de Istanbul |
 
 La configuración vive en `test/unit/jest.config.js` y no en la raíz a propósito: las pruebas lanzan Jest desde la raíz del repo, y ese Jest interno debe usar la configuración por defecto.
 
@@ -244,9 +270,8 @@ La configuración vive en `test/unit/jest.config.js` y no en la raíz a propósi
 
 | Tema | Detalle |
 |---|---|
-| Probar en VS Code (F5) | Todo está verificado fuera de VS Code; falta una pasada manual dentro del editor |
+| Probar en VS Code (F5) | Todo está verificado fuera de VS Code; falta una pasada manual dentro del editor. En especial Debug (el depurador real de VS Code) y el resaltado de cobertura en el editor |
 | `findAndOpenMethod` sin uso | La función para ir del test al método que prueba existe en `testRunner.ts`, pero ninguna parte de la UI la llama |
 | `it.each` con `%s` | El árbol muestra el título con `%s`; Jest reporta cada caso con su valor, así que esos casos no se marcan en el panel Testing (sí aparecen en el panel de resultados) |
-| Perfiles Debug y Coverage | La Testing API los permite (`TestRunProfileKind.Debug` / `.Coverage`); hoy solo existe Run |
 | CSP con `'unsafe-eval'` | Necesario porque Titan ejecuta el JS de las vistas con `new Function`. Todo el código sale de la carpeta de la extensión |
 | Copia del framework | Si cambia el core en `titan-demo`, hay que volver a copiarlo a `src/front/js/` |

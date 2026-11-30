@@ -11,6 +11,15 @@
       <span var="runIcon" class="toolbar-run-icon"></span><span var="runLabel">Run Again</span>
     </button>
 
+    <button var="debugBtn" type="button" class="jest-btn jest-btn-ghost" on-click="runDebug" aria-label="Debug"
+      title="Run the same tests under the debugger (breakpoints work)">
+      <i data-icon="bug"></i><span class="toolbar-label">Debug</span>
+    </button>
+    <button var="coverageBtn" type="button" class="jest-btn jest-btn-ghost" on-click="runCoverage" aria-label="Coverage"
+      title="Run the same tests and measure code coverage">
+      <i data-icon="coverage"></i><span class="toolbar-label">Coverage</span>
+    </button>
+
     <span class="toolbar-sep" aria-hidden="true"></span>
 
     <button var="failedOnlyBtn" type="button" class="jest-btn jest-btn-ghost" on-click="toggleFailedOnly"

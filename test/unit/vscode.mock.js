@@ -75,6 +75,37 @@ class TestMessage {
   }
 }
 
+class TestCoverageCount {
+  constructor(covered, total) {
+    this.covered = covered;
+    this.total = total;
+  }
+}
+
+class FileCoverage {
+  constructor(uri, statementCoverage, branchCoverage, declarationCoverage) {
+    Object.assign(this, { uri, statementCoverage, branchCoverage, declarationCoverage });
+  }
+}
+
+class StatementCoverage {
+  constructor(executed, location, branches = []) {
+    Object.assign(this, { executed, location, branches });
+  }
+}
+
+class BranchCoverage {
+  constructor(executed, location, label) {
+    Object.assign(this, { executed, location, label });
+  }
+}
+
+class DeclarationCoverage {
+  constructor(name, executed, location) {
+    Object.assign(this, { name, executed, location });
+  }
+}
+
 class Disposable {
   constructor(fn) {
     this.fn = fn;
@@ -127,9 +158,10 @@ class TestItemCollection {
 }
 
 class TestRunRequest {
-  constructor(include, exclude) {
+  constructor(include, exclude, profile) {
     this.include = include;
     this.exclude = exclude;
+    this.profile = profile;
   }
 }
 
@@ -138,7 +170,9 @@ function createTestRun(request) {
     request,
     states: new Map(),     // id -> { state, message?, duration? }
     output: '',
+    coverage: [],
     ended: false,
+    addCoverage(fc) { run.coverage.push(fc); },
     started(item) { run.states.set(item.id, { state: 'started' }); },
     passed(item, duration) { run.states.set(item.id, { state: 'passed', duration }); },
     failed(item, message, duration) { run.states.set(item.id, { state: 'failed', message, duration }); },
@@ -185,6 +219,11 @@ const vscode = {
   TestMessage,
   Disposable,
   EventEmitter,
+  TestCoverageCount,
+  FileCoverage,
+  StatementCoverage,
+  BranchCoverage,
+  DeclarationCoverage,
   TestRunRequest,
   TestRunProfileKind: { Run: 1, Debug: 2, Coverage: 3 },
   ExtensionMode: { Production: 1, Development: 2, Test: 3 },
@@ -192,9 +231,36 @@ const vscode = {
 
   tests: { createTestController },
 
+  /* Depurador simulado: lanza el programa con node como lo haría js-debug y
+     avisa inicio/fin de sesión. Guarda la configuración para verificarla. */
+  debug: (() => {
+    const started = new EventEmitter();
+    const terminated = new EventEmitter();
+    const api = {
+      sessions: [],
+      onDidStartDebugSession: started.event,
+      onDidTerminateDebugSession: terminated.event,
+      startDebugging: async (folder, config, options) => {
+        const { spawn } = require('child_process');
+        const session = { configuration: config, parentSession: undefined, options };
+        api.sessions.push(session);
+        const child = spawn('node', [config.program, ...config.args], { cwd: config.cwd });
+        session.child = child;
+        child.on('close', () => terminated.fire(session));
+        started.fire(session);
+        return true;
+      },
+      stopDebugging: async (session) => {
+        if (session && session.child) session.child.kill();
+      },
+    };
+    return api;
+  })(),
+
   workspace: {
     workspaceFolders: undefined,
     findFiles: async () => [],
+    getWorkspaceFolder: () => (vscode.workspace.workspaceFolders || [])[0],
     getConfiguration: () => ({ get: (key, def) => (key in configuration ? configuration[key] : def) }),
     onDidSaveTextDocument: (fn) => {
       saveListeners.push(fn);

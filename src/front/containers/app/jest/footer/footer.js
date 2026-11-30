@@ -15,13 +15,14 @@ Titan.modules.create({
     this.cmdLink.text(s.cmd || "");
 
     if (s.status === "loading") {
-      this.summary.html(`<span class="footer-stat">${JestShared.svg("loading", "jest-spin")} Running…</span>`);
+      const label = { debug: "Debugging…", coverage: "Running with coverage…" }[s.mode] || "Running…";
+      this.summary.html(`<span class="footer-stat">${JestShared.svg("loading", "jest-spin")} ${label}</span>`);
     } else if (s.status === "stopped") {
       this.summary.html(`<span class="footer-stat jest-muted">${JestShared.svg("stop")} Stopped</span>`);
     } else if (s.status === "error") {
       this.summary.html(`<span class="footer-stat jest-fail">${JestShared.svg("alert")} Run failed</span>`);
     } else if (s.status === "results" && s.results) {
-      this.summary.html(this.summaryHtml(s.results));
+      this.summary.html(this.summaryHtml(s.results) + this.coverageHtml(s.coverage));
     } else {
       this.summary.empty();
     }
@@ -50,6 +51,13 @@ Titan.modules.create({
     ].filter(Boolean).join(" · ");
 
     return parts.join("") + `<span class="jest-muted">${totals}</span>`;
+  },
+
+  /** "Lines 87.5%" cuando la ejecución midió cobertura */
+  coverageHtml: function (coverage) {
+    if (!coverage || !coverage.totals) return "";
+    const p = JestShared.percent(coverage.totals.lines);
+    return `<span class="footer-stat footer-coverage is-${p.level}">${JestShared.svg("coverage")}<span>Lines ${p.text}</span></span>`;
   },
 
   /* el comando lo arma la extensión: la vista solo pide ejecutarlo */

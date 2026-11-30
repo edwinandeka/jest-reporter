@@ -59,3 +59,7 @@
     display: none;
   }
 }
+
+.footer-coverage.is-good .jest-ico { color: var(--success); }
+.footer-coverage.is-warn .jest-ico { color: var(--warning); }
+.footer-coverage.is-bad .jest-ico { color: var(--danger); }

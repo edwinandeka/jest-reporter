@@ -30,11 +30,18 @@ Titan.modules.create({
       .attr("title", running ? "Stop the running tests" : "Run tests again")
       .toggleClass("jest-btn-danger", running)
       .toggleClass("jest-btn-primary", !running);
+
+    // mientras corre, otra ejecución pisaría a la actual: primero Stop
+    this.debugBtn.prop("disabled", running);
+    this.coverageBtn.prop("disabled", running);
   },
 
   runOrStop: function () {
     JestShared.send(this.state.status === "loading" ? "jest/stop" : "jest/run-again");
   },
+
+  runDebug: function () { JestShared.send("jest/run-again", { mode: "debug" }); },
+  runCoverage: function () { JestShared.send("jest/run-again", { mode: "coverage" }); },
 
   toggleFailedOnly: function () {
     this.state.failedOnly = !this.state.failedOnly;

@@ -1,0 +1,132 @@
+.coverage {
+  margin-top: 28px;
+}
+
+.coverage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.coverage-title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.coverage-summary {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.coverage-scroll {
+  overflow-x: auto;
+}
+
+.coverage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.coverage-table th {
+  padding: 6px 8px;
+  color: var(--text-2);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.coverage-table th.coverage-file-col {
+  text-align: left;
+}
+
+.coverage-table td {
+  padding: 4px 8px;
+  border-top: 1px solid var(--border-subtle);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.coverage-table tbody tr:hover {
+  background: var(--row-hover);
+}
+
+.coverage-table tfoot td {
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.coverage-file {
+  max-width: 0;   /* con width:100% de la columna, deja que el texto se corte */
+  width: 100%;
+  overflow: hidden;
+  text-align: left !important;
+  text-overflow: ellipsis;
+}
+
+.coverage-link {
+  color: var(--text-link);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-decoration: none;
+}
+
+.coverage-link:hover {
+  color: var(--text-link-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* celda: porcentaje + barra fina del mismo color */
+.coverage-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  min-width: 56px;
+}
+
+.coverage-bar {
+  width: 56px;
+  height: 3px;
+  overflow: hidden;
+  background: var(--border-subtle);
+  border-radius: 2px;
+}
+
+.coverage-bar > span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+
+.is-good { color: var(--success); }
+.is-warn { color: var(--warning); }
+.is-bad { color: var(--danger-text); }
+.is-none { color: var(--text-3); }
+
+.coverage-pct {
+  color: var(--text-1);
+}
+
+.coverage-hint {
+  margin: 8px 8px 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.coverage-hint b {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+/* angosto: Statements y Lines bastan; el resto en la vista de VS Code */
+@media (max-width: 560px) {
+  .coverage-extra {
+    display: none;
+  }
+}

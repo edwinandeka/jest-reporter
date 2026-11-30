@@ -99,6 +99,18 @@
   background: var(--toolbar-active);
 }
 
+.jest-btn:disabled,
+.jest-btn:disabled:hover {
+  background: transparent;
+  opacity: .45;
+  cursor: default;
+}
+
+.jest-btn-primary:disabled,
+.jest-btn-primary:disabled:hover {
+  background: var(--btn-primary-bg);
+}
+
 /* toggle encendido: el mismo tratamiento que "Match Case" en el buscador */
 .jest-btn-ghost[aria-pressed="true"] {
   border-color: var(--toggle-on-border);

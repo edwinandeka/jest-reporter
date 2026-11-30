@@ -19,6 +19,12 @@ Titan.modules.create({
     this.errorBox.toggleClass("jest-hidden", s.status !== "error");
 
     if (s.status === "loading") {
+      const copy = {
+        debug: ["Debugging tests…", "Use the debug toolbar to step through. Results appear here when the session ends."],
+        coverage: ["Running tests with coverage…", ""]
+      }[s.mode] || ["Running tests…", ""];
+      this.loadingTitle.text(copy[0]);
+      this.loadingHint.text(copy[1]).toggleClass("jest-hidden", !copy[1]);
       this.loadingName.text(s.title ? `${s.filename} › ${s.title}` : (s.filename || ""));
     }
     if (s.status === "error") {
